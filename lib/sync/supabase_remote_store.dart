@@ -36,6 +36,22 @@ class SupabaseRemoteStore implements RemoteStore {
         .limit(limit);
     return List<Map<String, dynamic>>.from(rows);
   }
+
+  final Map<String, Set<String>> _remoteColumnsCache = {};
+
+  @override
+  Future<Set<String>?> remoteColumns(String table, String householdId) async {
+    if (_remoteColumnsCache.containsKey(table)) return _remoteColumnsCache[table];
+    try {
+      final row = await client.from(table).select().eq('household_id', householdId).limit(1);
+      if (row.isEmpty) return null;
+      final cols = (row.first as Map<String, dynamic>).keys.toSet();
+      _remoteColumnsCache[table] = cols;
+      return cols;
+    } catch (_) {
+      return null;
+    }
+  }
 }
 
 class PrefsCursorStore implements CursorStore {

@@ -75,12 +75,12 @@ BudgetSnapshot computeBudget({
     }
   }
 
-  // Only receivables due this month or earlier that haven't been received yet
+  // Receivables due this month or earlier that haven't been received yet
+  final thisMonthEnd = DateTime(now.year, now.month + 1, 0);
   final receivablesDue = receivables
       .where((r) =>
           r.status != ReceivableStatus.received &&
-          r.expectedDate.year == now.year &&
-          r.expectedDate.month == now.month)
+          !r.expectedDate.isAfter(thisMonthEnd))
       .fold(0.0, (s, r) => s + r.amountToReceive);
 
   // pendingFixed: active personal fixed expenses NOT yet marked paid this month

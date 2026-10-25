@@ -544,6 +544,17 @@ class DatabaseHelper {
 
   Future<void> updateVehicle(Vehicle v) => _put('vehicles', v.toMap());
 
+  Future<void> deleteVehicle(String id) async {
+    final db = await database;
+    // Cascade: remove maintenance_items for this vehicle
+    final items = await db.query('maintenance_items', columns: ['id'], where: 'vehicle_id = ?', whereArgs: [id]);
+    await _remove('maintenance_items', [for (final r in items) r['id'] as String]);
+    // Nullify vehicle_id on linked transactions
+    await db.update('transactions', {'vehicle_id': null, 'dirty': 1, 'updated_at': _clock()},
+        where: 'vehicle_id = ?', whereArgs: [id]);
+    await _remove('vehicles', [id]);
+  }
+
   // ── Maintenance ─────────────────────────────────────────────────────────────
   Future<List<MaintenanceItem>> getMaintenanceItems(String vehicleId) async {
     final db = await database;
@@ -660,7 +671,13 @@ class DatabaseHelper {
 
   Future<void> updateFixedExpense(FixedExpense e) => _put('fixed_expenses', e.toMap());
 
-  Future<void> deleteFixedExpense(String id) => _remove('fixed_expenses', [id]);
+  Future<void> deleteFixedExpense(String id) async {
+    final db = await database;
+    // Cascade: remove fixed_expense_payments for this expense
+    final paymentIds = await db.query('fixed_expense_payments', columns: ['id'], where: 'fixed_expense_id = ?', whereArgs: [id]);
+    await _remove('fixed_expense_payments', [for (final r in paymentIds) r['id'] as String]);
+    await _remove('fixed_expenses', [id]);
+  }
 
   // ── Payment cards ───────────────────────────────────────────────────────────
   Future<List<PaymentCard>> getPaymentCards() async {
@@ -675,8 +692,15 @@ class DatabaseHelper {
 
   Future<void> deletePaymentCard(String id) async {
     final db = await database;
-    // Nullify card_id on linked transactions (preserve history, just unlink the card)
-    await db.update('transactions', {'card_id': null, 'dirty': 1, 'updated_at': _clock()},
+    final clock = _clock();
+    // Nullify card_id on linked transactions
+    await db.update('transactions', {'card_id': null, 'dirty': 1, 'updated_at': clock},
+        where: 'card_id = ?', whereArgs: [id]);
+    // Nullify card_id on studio_entries
+    await db.update('studio_entries', {'card_id': null, 'dirty': 1, 'updated_at': clock},
+        where: 'card_id = ?', whereArgs: [id]);
+    // Nullify card_id on fixed_expenses
+    await db.update('fixed_expenses', {'card_id': null, 'dirty': 1, 'updated_at': clock},
         where: 'card_id = ?', whereArgs: [id]);
     // Remove card bill payments for this card
     final billIds = await db.query('card_bill_payments', columns: ['id'], where: 'card_id = ?', whereArgs: [id]);
@@ -698,10 +722,13 @@ class DatabaseHelper {
 
   Future<void> upsertFixedExpensePayment(FixedExpensePayment p) async {
     final db = await database;
-    // Delete any existing record for the same (fixed_expense_id, year, month) first
-    await db.delete('fixed_expense_payments',
+    final existing = await db.query('fixed_expense_payments',
+        columns: ['id'],
         where: 'fixed_expense_id = ? AND year = ? AND month = ?',
         whereArgs: [p.fixedExpenseId, p.year, p.month]);
+    if (existing.isNotEmpty) {
+      await _remove('fixed_expense_payments', [for (final r in existing) r['id'] as String]);
+    }
     await _put('fixed_expense_payments', p.toMap());
   }
 
@@ -730,9 +757,13 @@ class DatabaseHelper {
 
   Future<void> upsertCardBillPayment(CardBillPayment p) async {
     final db = await database;
-    await db.delete('card_bill_payments',
+    final existing = await db.query('card_bill_payments',
+        columns: ['id'],
         where: 'card_id = ? AND year = ? AND month = ?',
         whereArgs: [p.cardId, p.year, p.month]);
+    if (existing.isNotEmpty) {
+      await _remove('card_bill_payments', [for (final r in existing) r['id'] as String]);
+    }
     await _put('card_bill_payments', p.toMap());
   }
 

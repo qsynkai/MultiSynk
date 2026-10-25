@@ -175,15 +175,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         .map((t) => t.id)
         .toSet();
 
+    final currentMonthReceivables = budget.receivablesDue;
+
     if (!finance.isLoading && !fiorino.isLoading) {
       final topTasks = tasks.pendingTasks.take(3).map((t) => t.title).toList();
+      final urgentCards = cardState.cards.where((c) => c.daysUntilDue <= 7).toList();
       WidgetsBinding.instance.addPostFrameCallback((_) => WidgetService.update(
             weeklyBudget: combinedWeeklyBudget,
-            receivables: finance.pendingReceivables,
-            monthExpenses: finance.monthExpenses,
+            receivables: currentMonthReceivables,
+            monthExpenses: combinedMonthExpenses,
             pendingFixed: pendingFixed,
             fiorinoToday: fiorino.todayEntry?.amount,
             topTasks: topTasks,
+            urgentCards: urgentCards.map((c) => '${c.name}: ${c.daysUntilDue}d').toList(),
+            available: budget.available,
           ));
     }
 
@@ -293,7 +298,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   budget: combinedWeeklyBudget,
                   income: combinedMonthIncome,
                   expenses: combinedMonthExpenses,
-                  receivables: finance.pendingReceivables,
+                  receivables: currentMonthReceivables,
                   pendingFixed: pendingFixed,
                   fmt: fmt,
                 ),
@@ -308,7 +313,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     Expanded(
                       child: _QuickStatCard(
                         label: 'A receber',
-                        value: fmt.format(finance.pendingReceivables),
+                        value: fmt.format(currentMonthReceivables),
                         color: AppColors.success,
                         icon: Icons.trending_up_rounded,
                       ),
@@ -337,7 +342,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   pendingFixed: pendingFixed,
                   cardTotal: cardState.cards.fold(0.0, (s, c) => s + cardCycleTotal(c, finance.transactions)),
                   weeklyBudget: combinedWeeklyBudget,
-                  receivables: finance.pendingReceivables,
+                  receivables: currentMonthReceivables,
                   fmt: fmt,
                 ),
               ),
@@ -643,7 +648,7 @@ class _FaturasCard extends StatelessWidget {
                   const Text('Faturas dos cartões', style: TextStyle(color: AppColors.primary, fontSize: 13, fontWeight: FontWeight.w600)),
                   Text(
                     urgentCards.isNotEmpty
-                        ? '${urgentCards.first.name} vence em ${urgentCards.first.daysUntilDue} dias · Total: ${fmt.format(totalFatura)}'
+                        ? '${urgentCards.first.name} ${urgentCards.first.daysUntilDue == 0 ? 'vence hoje' : 'vence em ${urgentCards.first.daysUntilDue} dias'} · Total: ${fmt.format(totalFatura)}'
                         : 'Total este ciclo: ${fmt.format(totalFatura)}',
                     style: TextStyle(color: AppColors.primary.withOpacity(0.65), fontSize: 11),
                   ),

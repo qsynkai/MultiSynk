@@ -55,6 +55,11 @@ class VehicleNotifier extends StateNotifier<List<Vehicle>> {
     await DatabaseHelper.instance.updateVehicle(v);
     await load();
   }
+
+  Future<void> deleteVehicle(String id) async {
+    await DatabaseHelper.instance.deleteVehicle(id);
+    await load();
+  }
 }
 
 final vehicleProvider = StateNotifierProvider<VehicleNotifier, List<Vehicle>>(
