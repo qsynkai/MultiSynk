@@ -180,6 +180,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     if (!finance.isLoading && !fiorino.isLoading) {
       final topTasks = tasks.pendingTasks.take(3).map((t) => t.title).toList();
       final urgentCards = cardState.cards.where((c) => c.daysUntilDue <= 7).toList();
+      final paidIds = fixedState.paidIds(now.year, now.month);
+      final unpaidFixed = fixedState.expenses
+          .where((fe) => fe.isActive && !paidIds.contains(fe.id))
+          .toList()
+        ..sort((a, b) {
+          final aDay = a.dueDay < now.day ? a.dueDay + 31 : a.dueDay;
+          final bDay = b.dueDay < now.day ? b.dueDay + 31 : b.dueDay;
+          return aDay.compareTo(bDay);
+        });
+      final upcomingBills = unpaidFixed.take(3).map((fe) {
+        final fmtB = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
+        return 'Dia ${fe.dueDay} - ${fe.description} ${fmtB.format(fe.amount)}';
+      }).toList();
       WidgetsBinding.instance.addPostFrameCallback((_) => WidgetService.update(
             weeklyBudget: combinedWeeklyBudget,
             receivables: currentMonthReceivables,
@@ -189,6 +202,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             topTasks: topTasks,
             urgentCards: urgentCards.map((c) => '${c.name}: ${c.daysUntilDue}d').toList(),
             available: budget.available,
+            upcomingBills: upcomingBills,
           ));
     }
 

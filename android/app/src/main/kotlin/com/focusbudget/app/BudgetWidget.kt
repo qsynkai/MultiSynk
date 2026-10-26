@@ -86,6 +86,18 @@ class BudgetWidget : AppWidgetProvider() {
                 }
             }
 
+            val billIds = intArrayOf(R.id.widget_bill_1, R.id.widget_bill_2, R.id.widget_bill_3)
+            val bills = listOf(str("bill_1"), str("bill_2"), str("bill_3"))
+            if (bills.all { it.isEmpty() }) {
+                views.setViewVisibility(R.id.widget_bills_box, View.GONE)
+            } else {
+                views.setViewVisibility(R.id.widget_bills_box, View.VISIBLE)
+                bills.forEachIndexed { i, text ->
+                    views.setTextViewText(billIds[i], "•  $text")
+                    views.setViewVisibility(billIds[i], if (text.isEmpty()) View.GONE else View.VISIBLE)
+                }
+            }
+
             val updated = str("updated_at")
             views.setTextViewText(R.id.widget_updated, if (updated.isEmpty()) "" else "Atualizado às $updated")
 

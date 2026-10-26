@@ -15,6 +15,7 @@ class WidgetService {
     List<String> topTasks = const [],
     List<String> urgentCards = const [],
     double? available,
+    List<String> upcomingBills = const [],
   }) async {
     if (kIsWeb) return;
 
@@ -31,6 +32,9 @@ class WidgetService {
       'urgent_card_1': urgentCards.isNotEmpty ? urgentCards[0] : '',
       'urgent_card_2': urgentCards.length > 1 ? urgentCards[1] : '',
       'available': available != null ? _fmt.format(available) : '',
+      'bill_1': upcomingBills.isNotEmpty ? upcomingBills[0] : '',
+      'bill_2': upcomingBills.length > 1 ? upcomingBills[1] : '',
+      'bill_3': upcomingBills.length > 2 ? upcomingBills[2] : '',
     };
 
     final signature = data.values.join('|');
