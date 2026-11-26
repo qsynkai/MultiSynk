@@ -28,6 +28,9 @@ class BudgetSnapshot {
   final double weekSpent;
   final int weeksLeft;
 
+  /// Part of this month's income that is never offered for spending (always left over).
+  final double reserve;
+
   const BudgetSnapshot({
     required this.monthIncome,
     required this.receivablesDue,
@@ -35,6 +38,7 @@ class BudgetSnapshot {
     required this.pendingFixed,
     required this.weekSpent,
     required this.weeksLeft,
+    this.reserve = 0,
   });
 
   /// Projection for the month: counts receivables as if they all arrive (used by Planejamento).
@@ -45,10 +49,13 @@ class BudgetSnapshot {
   /// late payment can never turn money you "could spend" into a bill you cannot pay.
   double get safeAvailable => monthIncome - monthExpenses - pendingFixed;
 
-  /// What can still be spent this week without touching any bill: the safe money as it stood at
-  /// the start of the week, split evenly over the calendar weeks left (this one included), minus
-  /// what was already spent this week.
-  double get weeklyBudget => roundCents((safeAvailable + weekSpent) / weeksLeft - weekSpent);
+  /// Free money minus the reserve: what can be spent in the rest of the month while bills stay
+  /// covered AND the reserve is left over at the end.
+  double get spendable => safeAvailable - reserve;
+
+  /// What can still be spent this week: [spendable] as it stood at the start of the week, split
+  /// evenly over the calendar weeks left (this one included), minus what was spent this week.
+  double get weeklyBudget => roundCents((spendable + weekSpent) / weeksLeft - weekSpent);
 
   /// How much more per week the receivables of this month would free once they arrive.
   double get weeklyIfReceived => roundCents(receivablesDue / weeksLeft);
@@ -72,6 +79,7 @@ BudgetSnapshot computeBudget({
   double fiorinoMonthAvailable = 0,
   double studioMonthProlabore = 0,
   bool includeOverdueReceivables = true,
+  double reservePercent = 0,
 }) {
   final today = dateOnly(now);
   final endOfToday = today.add(const Duration(days: 1));
@@ -130,5 +138,6 @@ BudgetSnapshot computeBudget({
     pendingFixed: roundCents(pendingFixed),
     weekSpent: roundCents(weekSpent),
     weeksLeft: weeksLeftInMonth(now),
+    reserve: roundCents(monthIncome > 0 ? monthIncome * reservePercent.clamp(0.0, 0.9) : 0),
   );
 }

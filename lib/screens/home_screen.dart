@@ -9,6 +9,7 @@ import '../providers/fiorino_provider.dart';
 import '../providers/studio_provider.dart';
 import '../providers/fixed_expense_provider.dart';
 import '../providers/payment_card_provider.dart';
+import '../providers/settings_provider.dart';
 import '../models/task.dart';
 import '../models/receivable.dart';
 import '../models/transaction.dart';
@@ -175,6 +176,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final studio = ref.watch(studioProvider);
     final fixedState = ref.watch(fixedExpenseProvider);
     final cardState = ref.watch(paymentCardProvider);
+    final reservePercent = ref.watch(reservePercentProvider);
     final fmt = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
 
     // Renda combinada: Finance (pessoal) + Fiorino disponível + pró-labore do Studio
@@ -187,6 +189,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       paidFixedExpenseIds: fixedState.paidIds(now.year, now.month),
       fiorinoMonthAvailable: fiorino.monthAvailable,
       studioMonthProlabore: studio.monthProlabore,
+      reservePercent: reservePercent,
     );
     final combinedMonthIncome = budget.monthIncome;
     final combinedMonthExpenses = budget.monthExpenses;
@@ -222,7 +225,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             receivables: currentMonthReceivables,
             monthExpenses: combinedMonthExpenses,
             pendingFixed: pendingFixed,
-            available: budget.safeAvailable,
+            available: budget.spendable,
+            reserve: budget.reserve,
             fiorinoToday: fiorino.todayEntry?.amount,
             topTasks: topTasks,
             // The widget lists everything for the next ~2 months so no date is forgotten.
@@ -355,6 +359,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   weeksLeft: budget.weeksLeft,
                   safeAvailable: budget.safeAvailable,
                   weeklyIfReceived: budget.weeklyIfReceived,
+                  reserve: budget.reserve,
+                  reservePercent: reservePercent,
+                  onChangeReserve: () => _showReserveDialog(reservePercent),
                   income: combinedMonthIncome,
                   expenses: combinedMonthExpenses,
                   receivables: currentMonthReceivables,
@@ -610,6 +617,42 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
+  void _showReserveDialog(double current) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text('Reserva garantida', style: TextStyle(color: AppColors.textPrimary, fontSize: 16)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Parte da renda do mês que o "posso gastar" nunca libera — sempre sobra no fim do mês.',
+              style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final p in ReservePercentNotifier.options)
+                  ChoiceChip(
+                    label: Text('${(p * 100).round()}%'),
+                    selected: (p - current).abs() < 0.001,
+                    onSelected: (_) {
+                      ref.read(reservePercentProvider.notifier).set(p);
+                      Navigator.pop(ctx);
+                    },
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   String _greeting() {
     final h = DateTime.now().hour;
     if (h < 12) return 'Bom dia';
@@ -836,6 +879,9 @@ class _UpcomingRow extends ConsumerWidget {
 
 class _WeeklyBudgetCard extends StatelessWidget {
   final double budget;
+  final double reserve;
+  final double reservePercent;
+  final VoidCallback onChangeReserve;
   final int weeksLeft;
   final double safeAvailable;
   final double weeklyIfReceived;
@@ -847,6 +893,9 @@ class _WeeklyBudgetCard extends StatelessWidget {
 
   const _WeeklyBudgetCard({
     required this.budget,
+    required this.reserve,
+    required this.reservePercent,
+    required this.onChangeReserve,
     required this.weeksLeft,
     required this.safeAvailable,
     required this.weeklyIfReceived,
@@ -918,15 +967,43 @@ class _WeeklyBudgetCard extends StatelessWidget {
           ),
           if (!isPositive)
             Text(
-              'Gastos passaram do seguro em ${fmt.format(budget.abs())} — segure até entrar dinheiro',
+              'Passou do seguro em ${fmt.format(budget.abs())} — evite gastos até entrar dinheiro',
               style: TextStyle(color: AppColors.danger.withOpacity(0.9), fontSize: 12),
             ),
           const SizedBox(height: 6),
-          // How the number is made, in one line: nothing here depends on money that has not arrived.
+          // How the number is made: nothing depends on money that has not arrived,
+          // and the reserve is always left over.
           Text(
-            'Livre no mês ${fmt.format(safeAvailable)} ÷ $weeksLeft semana${weeksLeft > 1 ? 's' : ''} (até domingo). '
+            'Livre ${fmt.format(safeAvailable)} − reserva ${fmt.format(reserve)} ÷ $weeksLeft semana${weeksLeft > 1 ? 's' : ''} (até domingo). '
             'Já desconta gastos, fixas a pagar e cartão; só conta dinheiro que já entrou.',
             style: TextStyle(color: Colors.white.withOpacity(0.55), fontSize: 11, height: 1.35),
+          ),
+          const SizedBox(height: 6),
+          GestureDetector(
+            onTap: onChangeReserve,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: AppColors.success.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: AppColors.success.withOpacity(0.3), width: 0.5),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.savings_rounded, color: AppColors.success, size: 14),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      reservePercent > 0
+                          ? 'Sobra garantida no fim do mês: ${fmt.format(reserve)} (${(reservePercent * 100).round()}% da renda)'
+                          : 'Sem reserva — toque para guardar uma parte da renda',
+                      style: const TextStyle(color: AppColors.success, fontSize: 11, fontWeight: FontWeight.w500),
+                    ),
+                  ),
+                  Icon(Icons.tune_rounded, color: AppColors.success.withOpacity(0.7), size: 14),
+                ],
+              ),
+            ),
           ),
           if (weeklyIfReceived > 0) ...[
             const SizedBox(height: 4),

@@ -219,4 +219,18 @@ void main() {
       expect(b.receivablesDue, 100);
     });
   });
+
+  test('reserve: part of the income is never offered for spending', () {
+    final b = computeBudget(
+      now: DateTime(2026, 10, 26, 10), // Monday of the last week → 1 week left
+      transactions: [tx('salary', 4000, DateTime(2026, 10, 5), type: TransactionType.income)],
+      receivables: const [],
+      personalFixed: const [],
+      reservePercent: 0.15,
+    );
+    expect(b.reserve, 600);
+    expect(b.safeAvailable, 4000);
+    expect(b.spendable, 3400);
+    expect(b.weeklyBudget, 3400, reason: 'even in the last week, 600 stays untouched');
+  });
 }

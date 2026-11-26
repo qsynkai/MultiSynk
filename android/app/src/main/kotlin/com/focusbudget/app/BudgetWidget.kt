@@ -70,7 +70,15 @@ class BudgetWidget : AppWidgetProvider() {
                 if (str("budget_negative") == "1") R.drawable.widget_hero_bg_negative else R.drawable.widget_hero_bg
             )
             val available = str("available")
-            views.setTextViewText(R.id.widget_available, if (available.isEmpty()) "" else "Saldo do mês: $available")
+            val reserve = str("reserve")
+            views.setTextViewText(
+                R.id.widget_available,
+                when {
+                    available.isEmpty() -> ""
+                    reserve.isEmpty() -> "Livre no mês: $available"
+                    else -> "Livre no mês: $available · sobra garantida: $reserve"
+                }
+            )
             val fixed = str("pending_fixed")
             views.setTextViewText(R.id.widget_fixed, fixed)
             views.setViewVisibility(R.id.widget_fixed, if (fixed.isEmpty()) View.GONE else View.VISIBLE)
