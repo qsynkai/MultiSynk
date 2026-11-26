@@ -1,41 +1,63 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:home_widget/home_widget.dart';
 import 'package:intl/intl.dart';
+import '../logic/upcoming.dart';
 
+/// Pushes the home-screen numbers to the Android widget.
+///
+/// Payments are sent with their raw due date (yyyy-MM-dd); the widget computes
+/// "Hoje / Amanhã / Em 3 dias / Atrasada" itself on every refresh, so the countdown stays
+/// right even when the app has not been opened for days.
 class WidgetService {
   static final _fmt = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$ ');
+  static final _day = DateFormat('yyyy-MM-dd');
   static String? _lastSignature;
+
+  static const maxPayments = 4;
 
   static Future<void> update({
     required double weeklyBudget,
     required double receivables,
     required double monthExpenses,
     required double pendingFixed,
+    required double available,
     double? fiorinoToday,
     List<String> topTasks = const [],
-    List<String> urgentCards = const [],
-    double? available,
-    List<String> upcomingBills = const [],
+    List<UpcomingPayment> payments = const [],
   }) async {
     if (kIsWeb) return;
+
+    final now = DateTime.now();
+    final weekTotal = payments.where((p) => p.daysUntilAt(now) <= 7).fold(0.0, (s, p) => s + p.amount);
+    final overdue = payments.where((p) => p.isOverdueAt(now)).length;
 
     final data = <String, String>{
       'weekly_budget': _fmt.format(weeklyBudget),
       'budget_negative': weeklyBudget < 0 ? '1' : '0',
+      'available': _fmt.format(available),
+      'available_negative': available < 0 ? '1' : '0',
       'receivables': _fmt.format(receivables),
       'month_expenses': _fmt.format(monthExpenses),
-      'pending_fixed': pendingFixed > 0 ? '${_fmt.format(pendingFixed)} em fixas pendentes' : '',
-      'fiorino_today': fiorinoToday != null ? _fmt.format(fiorinoToday) : 'não lançado',
+      'pending_fixed': pendingFixed > 0 ? '${_fmt.format(pendingFixed)} em fixas ainda a pagar' : '',
+      'fiorino_today': fiorinoToday != null ? _fmt.format(fiorinoToday) : '',
       'task_1': topTasks.isNotEmpty ? topTasks[0] : '',
       'task_2': topTasks.length > 1 ? topTasks[1] : '',
       'task_3': topTasks.length > 2 ? topTasks[2] : '',
-      'urgent_card_1': urgentCards.isNotEmpty ? urgentCards[0] : '',
-      'urgent_card_2': urgentCards.length > 1 ? urgentCards[1] : '',
-      'available': available != null ? _fmt.format(available) : '',
-      'bill_1': upcomingBills.isNotEmpty ? upcomingBills[0] : '',
-      'bill_2': upcomingBills.length > 1 ? upcomingBills[1] : '',
-      'bill_3': upcomingBills.length > 2 ? upcomingBills[2] : '',
+      'pay_count': '${payments.length}',
+      'pay_week_total': _fmt.format(weekTotal),
+      'pay_overdue': '$overdue',
     };
+    for (var i = 0; i < maxPayments; i++) {
+      final p = i < payments.length ? payments[i] : null;
+      data['pay_${i + 1}_title'] = p == null
+          ? ''
+          : p.kind == UpcomingKind.cardBill && p.isEstimate
+              ? '${p.title} (aberta)'
+              : p.title;
+      data['pay_${i + 1}_amount'] = p == null ? '' : _fmt.format(p.amount);
+      data['pay_${i + 1}_due'] = p == null ? '' : _day.format(p.dueDate);
+      data['pay_${i + 1}_card'] = p?.kind == UpcomingKind.cardBill ? '1' : '0';
+    }
 
     final signature = data.values.join('|');
     if (signature == _lastSignature) return;
@@ -45,10 +67,7 @@ class WidgetService {
       for (final e in data.entries) {
         await HomeWidget.saveWidgetData<String>(e.key, e.value);
       }
-      await HomeWidget.saveWidgetData<String>(
-        'updated_at',
-        DateFormat('HH:mm').format(DateTime.now()),
-      );
+      await HomeWidget.saveWidgetData<String>('updated_at', DateFormat('dd/MM HH:mm').format(now));
       await HomeWidget.updateWidget(androidName: 'BudgetWidget');
     } catch (_) {}
   }

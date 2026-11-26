@@ -1,3 +1,4 @@
+import 'package:multisynk/logic/card_bills.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:multisynk/models/payment_card.dart';
 import 'package:multisynk/models/transaction.dart';
@@ -57,7 +58,7 @@ void main() {
     });
   });
 
-  group('cardCycleTotal', () {
+  group('bill total', () {
     final now = DateTime(2026, 10, 5, 23, 59);
     final txs = [
       buy('first-day', 10, DateTime(2026, 9, 6, 0, 0)),
@@ -65,11 +66,14 @@ void main() {
       buy('previous-cycle', 999, DateTime(2026, 9, 5, 23, 59)),
       buy('next-cycle', 999, DateTime(2026, 10, 6)),
       buy('other-card', 999, DateTime(2026, 10, 1), cardId: 'itau'),
-      buy('refund-income', 999, DateTime(2026, 10, 1), type: TransactionType.income),
+      // A credit on the card (estorno) lowers the bill.
+      buy('refund-income', 5.55, DateTime(2026, 10, 1), type: TransactionType.income),
     ];
 
-    test('includes purchases made on the closing day (was lost before)', () {
-      expect(cardCycleTotal(card(closing: 5), txs, now: now), 30.55);
+    test('includes purchases made on the closing day and subtracts refunds', () {
+      final k = card(closing: 5);
+      final m = k.billMonthFor(now);
+      expect(cardBillTotal(k, txs, m.year, m.month), 25.00);
     });
   });
 

@@ -73,11 +73,20 @@ class SyncService {
         SupabaseRemoteStore(SupabaseService.client),
         cursors,
       ).run(household.id);
+      if (report.pulledChanges > 0) dataVersion.value++;
+      if (report.errors.isNotEmpty) {
+        // A table that failed stays dirty locally and is retried next time; say so instead of
+        // reporting success while the partner's phone never receives the change.
+        debugPrint('[sync] ${report.errors.length} error(s): ${report.errors.first}');
+        lastError = 'Algumas alterações não foram enviadas: ${report.errors.first}';
+        await _setPending(true);
+        state.value = SyncState.error;
+        return;
+      }
       await _setPending(false);
       lastError = null;
       lastSyncAt = DateTime.now();
       state.value = SyncState.idle;
-      if (report.pulledChanges > 0) dataVersion.value++;
     } catch (e) {
       lastError = e.toString();
       await _setPending(true);

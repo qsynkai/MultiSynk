@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_description">Quanto posso gastar na semana, gastos, Fiorino e prioridades do dia</string>
+    <string name="widget_description">Quanto posso gastar, saldo do mês, contas e faturas com vencimento, Fiorino e prioridades</string>
 </resources>

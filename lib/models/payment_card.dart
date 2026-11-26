@@ -40,17 +40,53 @@ class PaymentCard {
   PaymentCard copyWith({
     String? name,
     String? lastFour,
+    bool clearLastFour = false,
     int? closingDay,
     int? dueDay,
     String? color,
   }) => PaymentCard(
     id: id,
     name: name ?? this.name,
-    lastFour: lastFour ?? this.lastFour,
+    lastFour: clearLastFour ? null : (lastFour ?? this.lastFour),
     closingDay: closingDay ?? this.closingDay,
     dueDay: dueDay ?? this.dueDay,
     color: color ?? this.color,
   );
+
+  // ── Bills (faturas) ─────────────────────────────────────────────────────────
+  // A bill is identified by the month it is DUE in. When the closing day comes before the
+  // due day (fecha 3, vence 10) the bill closes in its own due month; otherwise
+  // (fecha 25, vence 5) it closed in the previous month.
+
+  bool get _closesInDueMonth => closingDay < dueDay;
+
+  /// Due date of the bill due in [year]/[month].
+  DateTime billDueDate(int year, int month) {
+    final first = DateTime(year, month, 1);
+    return DateTime(first.year, first.month, dueDay.clamp(1, daysInMonth(first.year, first.month)));
+  }
+
+  /// Closing date of the bill due in [year]/[month].
+  DateTime billClosingDate(int year, int month) =>
+      _closingIn(year, _closesInDueMonth ? month : month - 1);
+
+  /// Purchases that belong to the bill due in [year]/[month]: from the day after the previous
+  /// closing up to and including the whole closing day (`end` is exclusive).
+  DateTimeRange billCycle(int year, int month) {
+    final closing = billClosingDate(year, month);
+    final previous = billClosingDate(year, month - 1);
+    return DateTimeRange(
+      start: previous.add(const Duration(days: 1)),
+      end: closing.add(const Duration(days: 1)),
+    );
+  }
+
+  /// The bill (by due month) that a purchase made at [date] is charged on.
+  DateTime billMonthFor(DateTime date) {
+    final cycle = cycleAt(date);
+    final closing = cycle.end.subtract(const Duration(days: 1));
+    return DateTime(closing.year, closing.month + (_closesInDueMonth ? 0 : 1));
+  }
 
   /// Closing date of [year]/[month], clamped to the month's length (day 31 → Feb 28/29).
   DateTime _closingIn(int year, int month) {

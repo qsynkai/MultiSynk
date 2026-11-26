@@ -11,6 +11,7 @@ import '../providers/studio_provider.dart';
 import '../models/receivable.dart';
 import '../logic/budget.dart';
 import '../logic/money.dart';
+import '../logic/card_bills.dart';
 
 class PlanningScreen extends ConsumerStatefulWidget {
   const PlanningScreen({super.key});
@@ -79,6 +80,7 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
       paidFixedExpenseIds: paidFixedIds,
       fiorinoMonthAvailable: _isFuture || _isPast ? 0 : fiorino.monthAvailable,
       studioMonthProlabore: _isFuture || _isPast ? 0 : studio.monthProlabore,
+      includeOverdueReceivables: !_isFuture && !_isPast,
     );
 
     final monthLabel = DateFormat('MMMM yyyy', 'pt_BR').format(_selectedMonth);
@@ -244,10 +246,11 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                       color: AppColors.accent,
                     ),
                     ...cardState.cards.map((card) {
-                      final billPaid = cardState.isBillPaid(card.id, year, month);
-                      final total = cardMonthTotal(card, finance.transactions, year, month);
+                      final bill = cardBill(card, finance.transactions, cardState.billPayments, year, month);
+                      final billPaid = bill.isPaid;
+                      final total = bill.total;
                       return _CardBillRow(
-                        cardName: card.name,
+                        cardName: '${card.name} · vence ${DateFormat('dd/MM').format(bill.dueDate)}',
                         lastFour: card.lastFour,
                         amount: fmt.format(total),
                         isPaid: billPaid,
@@ -313,6 +316,7 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                           receivables: finance.receivables,
                           personalFixed: fixedState.personalExpenses,
                           paidFixedExpenseIds: fixedState.paidIds(m.year, m.month),
+                          includeOverdueReceivables: false,
                         );
                         final available = mBudget.available;
                         return GestureDetector(

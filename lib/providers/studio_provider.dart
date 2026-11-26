@@ -138,6 +138,12 @@ class StudioNotifier extends StateNotifier<StudioState> {
     await load();
   }
 
+  /// Edits an entry in place (and its card-bill mirror in Finance).
+  Future<void> updateEntry(StudioEntry entry) async {
+    await DatabaseHelper.instance.updateStudioEntry(entry);
+    await load();
+  }
+
   Future<void> deleteEntry(String id) async {
     await DatabaseHelper.instance.deleteStudioEntry(id);
     await load();

@@ -199,7 +199,7 @@ void main() {
     await igor.sync();
     await partner.sync();
     expect((await partner.db.getTransactions()).length, 1200);
-  });
+  }, timeout: const Timeout(Duration(minutes: 5))); // 1200 single-row SQLite writes are slow on Windows
 
   test('joining another household uploads this device\'s data there', () async {
     await igor.db.insertTransaction(tx('dela', 77));

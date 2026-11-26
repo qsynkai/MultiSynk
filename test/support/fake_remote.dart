@@ -40,6 +40,10 @@ class FakeServer implements RemoteStore {
     t[id] = {...existing, 'deleted': true, 'updated_at': deletedAt, 'sync_seq': ++_seq};
   }
 
+  /// Every column is accepted, like a cloud schema that is up to date with the app.
+  @override
+  Future<Set<String>?> remoteColumns(String table, String householdId) async => null;
+
   @override
   Future<List<Map<String, dynamic>>> pull(String table, String householdId, int afterSeq, int limit) async {
     final list = _table(householdId, table).values.where((r) => (r['sync_seq'] as int) > afterSeq).toList()

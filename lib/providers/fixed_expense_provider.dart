@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:uuid/uuid.dart';
 import '../database/database_helper.dart';
 import '../models/fixed_expense.dart';
 import '../models/fixed_expense_payment.dart';
@@ -58,6 +57,11 @@ class FixedExpenseNotifier extends StateNotifier<FixedExpenseState> {
     await load();
   }
 
+  Future<void> update(FixedExpense expense) async {
+    await DatabaseHelper.instance.updateFixedExpense(expense);
+    await load();
+  }
+
   Future<void> toggle(String id) async {
     final expense = state.expenses.firstWhere((e) => e.id == id);
     await DatabaseHelper.instance.updateFixedExpense(expense.copyWith(isActive: !expense.isActive));
@@ -72,7 +76,7 @@ class FixedExpenseNotifier extends StateNotifier<FixedExpenseState> {
   /// Marks a fixed expense as paid for a given month.
   Future<void> markPaid(String expenseId, int year, int month) async {
     final payment = FixedExpensePayment(
-      id: const Uuid().v4(),
+      id: 'fep-$expenseId-$year-$month',
       fixedExpenseId: expenseId,
       year: year,
       month: month,

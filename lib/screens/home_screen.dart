@@ -12,12 +12,13 @@ import '../providers/payment_card_provider.dart';
 import '../models/task.dart';
 import '../models/receivable.dart';
 import '../models/transaction.dart';
-import '../models/payment_card.dart';
 import '../services/ai_service.dart';
 import '../services/supabase_service.dart';
-import '../services/sync_service.dart';
 import '../services/widget_service.dart';
+import '../services/sync_service.dart';
 import '../logic/budget.dart';
+import '../logic/card_bills.dart';
+import '../logic/upcoming.dart';
 import 'auth_screen.dart';
 import 'household_screen.dart';
 import 'login_screen.dart';
@@ -118,18 +119,36 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Future<void> _applyFixedExpenses() async {
     final fixedExpenses = ref.read(fixedExpenseProvider);
     final now = DateTime.now();
+    DateTime dueIn(int day) => DateTime(now.year, now.month, day.clamp(1, daysInMonthOf(now)));
 
     // Deterministic ids: applying the same month on two devices must not duplicate expenses.
+    // The date is the real due day, so expenses on a card land on the right bill.
     for (final fe in fixedExpenses.studioExpenses) {
+      final entryId = fixedExpenseTransactionId(fe.id, now);
       await ref.read(studioProvider.notifier).addEntry(
-        id: fixedExpenseTransactionId(fe.id, now),
+        id: entryId,
         amount: fe.amount,
         type: 'expense',
         description: fe.description,
         category: fe.category.isEmpty ? null : fe.category,
-        date: DateTime(now.year, now.month, 1),
+        date: dueIn(fe.dueDay),
         notes: 'Despesa fixa aplicada automaticamente',
+        paymentMethod: fe.paymentMethod,
+        cardId: fe.isOnCard ? fe.cardId : null,
       );
+      if (fe.isOnCard) {
+        // Mirror in Finance so it shows on the card bill (not counted twice in the budget).
+        await ref.read(financeProvider.notifier).addTransaction(Transaction(
+          id: '$entryId-card',
+          description: '[Studio] ${fe.description}',
+          amount: fe.amount,
+          type: TransactionType.expense,
+          date: dueIn(fe.dueDay),
+          paymentMethod: PaymentMethod.credit,
+          cardId: fe.cardId,
+          studioEntryId: entryId,
+        ));
+      }
     }
 
     for (final fe in fixedExpenses.personalExpenses) {
@@ -139,10 +158,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         amount: fe.amount,
         type: TransactionType.expense,
         category: fe.category.isEmpty ? null : fe.category,
-        date: DateTime(now.year, now.month, 1),
+        date: dueIn(fe.dueDay),
+        paymentMethod: fe.paymentMethod,
+        cardId: fe.isOnCard ? fe.cardId : null,
       ));
     }
   }
+
+  static int daysInMonthOf(DateTime d) => DateTime(d.year, d.month + 1, 0).day;
 
   @override
   Widget build(BuildContext context) {
@@ -177,32 +200,32 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     final currentMonthReceivables = budget.receivablesDue;
 
-    if (!finance.isLoading && !fiorino.isLoading) {
+    final upcoming = upcomingPayments(
+      now: now,
+      fixedExpenses: fixedState.expenses,
+      fixedPayments: fixedState.payments,
+      cards: cardState.cards,
+      transactions: finance.transactions,
+      billPayments: cardState.billPayments,
+    );
+    // What is still owed on cards: unpaid closed bills + what the open bills already have.
+    final cardTotal = cardState.cards.fold(0.0, (s, c) {
+      final bills = cardBillsAt(c, finance.transactions, cardState.billPayments, now);
+      final toPay = bills.toPay != null && !bills.toPay!.isPaid ? bills.toPay!.total : 0.0;
+      return s + toPay + (bills.open.isPaid ? 0 : bills.open.total);
+    });
+
+    if (!finance.isLoading && !fiorino.isLoading && !cardState.isLoading && !fixedState.isLoading) {
       final topTasks = tasks.pendingTasks.take(3).map((t) => t.title).toList();
-      final urgentCards = cardState.cards.where((c) => c.daysUntilDue <= 7).toList();
-      final paidIds = fixedState.paidIds(now.year, now.month);
-      final unpaidFixed = fixedState.expenses
-          .where((fe) => fe.isActive && !paidIds.contains(fe.id))
-          .toList()
-        ..sort((a, b) {
-          final aDay = a.dueDay < now.day ? a.dueDay + 31 : a.dueDay;
-          final bDay = b.dueDay < now.day ? b.dueDay + 31 : b.dueDay;
-          return aDay.compareTo(bDay);
-        });
-      final upcomingBills = unpaidFixed.take(3).map((fe) {
-        final fmtB = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
-        return 'Dia ${fe.dueDay} - ${fe.description} ${fmtB.format(fe.amount)}';
-      }).toList();
       WidgetsBinding.instance.addPostFrameCallback((_) => WidgetService.update(
             weeklyBudget: combinedWeeklyBudget,
             receivables: currentMonthReceivables,
             monthExpenses: combinedMonthExpenses,
             pendingFixed: pendingFixed,
+            available: budget.available,
             fiorinoToday: fiorino.todayEntry?.amount,
             topTasks: topTasks,
-            urgentCards: urgentCards.map((c) => '${c.name}: ${c.daysUntilDue}d').toList(),
-            available: budget.available,
-            upcomingBills: upcomingBills,
+            payments: upcoming,
           ));
     }
 
@@ -251,7 +274,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         weeksUntilMonthEnd: wl,
                         fixedState: fixedState,
                         appliedFixedIds: appliedFixedIds,
-                        cardTotal: cardState.cards.fold(0.0, (s, c) => s + cardCycleTotal(c, finance.transactions)),
+                        cardTotal: cardTotal,
                       ),
                       child: Container(
                         width: 40,
@@ -275,14 +298,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
                         ),
-                        child: Icon(
-                          SupabaseService.isSignedIn
-                              ? Icons.cloud_done_outlined
-                              : Icons.cloud_off_outlined,
-                          color: SupabaseService.isSignedIn
-                              ? AppColors.primary
-                              : AppColors.textSecondary,
-                          size: 20,
+                        // Red cloud = something did not reach the cloud (tap for details).
+                        child: ValueListenableBuilder<SyncState>(
+                          valueListenable: SyncService.state,
+                          builder: (_, sync, __) => Icon(
+                            !SupabaseService.isSignedIn
+                                ? Icons.cloud_off_outlined
+                                : sync == SyncState.error
+                                    ? Icons.cloud_sync_outlined
+                                    : sync == SyncState.syncing
+                                        ? Icons.cloud_upload_outlined
+                                        : Icons.cloud_done_outlined,
+                            color: !SupabaseService.isSignedIn
+                                ? AppColors.textSecondary
+                                : sync == SyncState.error
+                                    ? AppColors.danger
+                                    : AppColors.primary,
+                            size: 20,
+                          ),
                         ),
                       ),
                     ),
@@ -354,7 +387,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   monthIncome: combinedMonthIncome,
                   monthExpenses: combinedMonthExpenses,
                   pendingFixed: pendingFixed,
-                  cardTotal: cardState.cards.fold(0.0, (s, c) => s + cardCycleTotal(c, finance.transactions)),
+                  cardTotal: cardTotal,
                   weeklyBudget: combinedWeeklyBudget,
                   receivables: currentMonthReceivables,
                   fmt: fmt,
@@ -473,14 +506,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
             ),
 
-            // Faturas de cartão
-            if (cardState.cards.isNotEmpty)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-                  child: _FaturasCard(cards: cardState.cards, transactions: finance.transactions, fmt: fmt),
-                ),
+            // Próximos pagamentos (fixas + faturas) com datas exatas
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                child: _UpcomingPaymentsCard(items: upcoming, fmt: fmt),
               ),
+            ),
 
             SliverToBoxAdapter(
               child: Padding(
@@ -618,60 +650,173 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 }
 
-class _FaturasCard extends StatelessWidget {
-  final List<PaymentCard> cards;
-  final List<Transaction> transactions;
+/// "Próximos pagamentos": fixed expenses and card bills in due-date order, with the exact date,
+/// a countdown and a one-tap "paid" check.
+class _UpcomingPaymentsCard extends ConsumerWidget {
+  final List<UpcomingPayment> items;
   final NumberFormat fmt;
 
-  const _FaturasCard({required this.cards, required this.transactions, required this.fmt});
+  const _UpcomingPaymentsCard({required this.items, required this.fmt});
 
   @override
-  Widget build(BuildContext context) {
-    final totalFatura = cards.fold(0.0, (sum, c) => sum + cardCycleTotal(c, transactions));
-    final urgentCards = cards.where((c) => c.daysUntilDue <= 7).toList()
-      ..sort((a, b) => a.daysUntilDue.compareTo(b.daysUntilDue));
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = DateTime.now();
+    final week = items.where((p) => p.daysUntilAt(now) <= 7).toList();
+    final weekTotal = week.fold(0.0, (s, p) => s + p.amount);
+    final overdue = items.where((p) => p.isOverdueAt(now)).length;
+    final shown = items.take(6).toList();
 
-    return GestureDetector(
-      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CardsScreen())),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(colors: [Color(0xFF0D0D1F), Color(0xFF14143A)]),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: urgentCards.isNotEmpty
-                ? AppColors.warning.withOpacity(0.4)
-                : AppColors.primary.withOpacity(0.25),
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: overdue > 0 ? AppColors.danger.withOpacity(0.45) : AppColors.surfaceBorder,
+          width: overdue > 0 ? 1 : 0.5,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.event_note_rounded, color: AppColors.warning, size: 18),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text('Próximos pagamentos',
+                    style: TextStyle(color: AppColors.textPrimary, fontSize: 15, fontWeight: FontWeight.w600)),
+              ),
+              GestureDetector(
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CardsScreen())),
+                child: const Text('Cartões ›', style: TextStyle(color: AppColors.primary, fontSize: 12)),
+              ),
+            ],
           ),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 38, height: 38,
-              decoration: BoxDecoration(
-                color: AppColors.primary.withOpacity(0.18),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const Icon(Icons.credit_card_rounded, color: AppColors.primary, size: 20),
+          const SizedBox(height: 4),
+          Text(
+            items.isEmpty
+                ? 'Nada a pagar nos próximos dias'
+                : overdue > 0
+                    ? '$overdue atrasado${overdue > 1 ? 's' : ''} · próximos 7 dias: ${fmt.format(weekTotal)}'
+                    : 'Próximos 7 dias: ${fmt.format(weekTotal)}',
+            style: TextStyle(color: overdue > 0 ? AppColors.danger : AppColors.textMuted, fontSize: 12),
+          ),
+          if (items.isNotEmpty) const SizedBox(height: 10),
+          for (final p in shown) _UpcomingRow(payment: p, now: now, fmt: fmt),
+          if (items.length > shown.length)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text('+ ${items.length - shown.length} depois',
+                  style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Faturas dos cartões', style: TextStyle(color: AppColors.primary, fontSize: 13, fontWeight: FontWeight.w600)),
-                  Text(
-                    urgentCards.isNotEmpty
-                        ? '${urgentCards.first.name} ${urgentCards.first.daysUntilDue == 0 ? 'vence hoje' : 'vence em ${urgentCards.first.daysUntilDue} dias'} · Total: ${fmt.format(totalFatura)}'
-                        : 'Total este ciclo: ${fmt.format(totalFatura)}',
-                    style: TextStyle(color: AppColors.primary.withOpacity(0.65), fontSize: 11),
+        ],
+      ),
+    );
+  }
+}
+
+class _UpcomingRow extends ConsumerWidget {
+  final UpcomingPayment payment;
+  final DateTime now;
+  final NumberFormat fmt;
+
+  const _UpcomingRow({required this.payment, required this.now, required this.fmt});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final days = payment.daysUntilAt(now);
+    final color = days < 0
+        ? AppColors.danger
+        : days <= 2
+            ? AppColors.danger
+            : days <= 7
+                ? AppColors.warning
+                : AppColors.textSecondary;
+    final weekday = DateFormat('EEE', 'pt_BR').format(payment.dueDate).replaceAll('.', '');
+    final isCard = payment.kind == UpcomingKind.cardBill;
+    final sub = [
+      dueLabel(days),
+      if (isCard && payment.isEstimate) 'aberta, pode subir',
+      if (payment.isStudio) 'Studio',
+    ].join(' · ');
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        children: [
+          // Date chip: the exact day, impossible to misread.
+          Container(
+            width: 46,
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            decoration: BoxDecoration(
+              color: color.withOpacity(0.12),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: color.withOpacity(0.35)),
+            ),
+            child: Column(
+              children: [
+                Text(DateFormat('dd').format(payment.dueDate),
+                    style: TextStyle(color: color, fontSize: 15, fontWeight: FontWeight.w700, height: 1.1)),
+                Text('${DateFormat('MMM', 'pt_BR').format(payment.dueDate).replaceAll('.', '')} · $weekday',
+                    style: TextStyle(color: color.withOpacity(0.85), fontSize: 8.5)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(isCard ? Icons.credit_card_rounded : Icons.repeat_rounded, size: 13, color: AppColors.textMuted),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(payment.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: AppColors.textPrimary, fontSize: 13, fontWeight: FontWeight.w500)),
+                    ),
+                  ],
+                ),
+                Text(sub, style: TextStyle(color: color, fontSize: 11)),
+              ],
+            ),
+          ),
+          Text(fmt.format(payment.amount),
+              style: const TextStyle(color: AppColors.textPrimary, fontSize: 13, fontWeight: FontWeight.w600)),
+          const SizedBox(width: 6),
+          if (!(isCard && payment.isEstimate))
+            IconButton(
+              tooltip: 'Marcar como pago',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.radio_button_unchecked_rounded, color: AppColors.textMuted, size: 20),
+              onPressed: () {
+                if (isCard) {
+                  ref.read(paymentCardProvider.notifier)
+                      .markBillPaid(payment.refId, payment.year, payment.month, amount: payment.amount);
+                } else {
+                  ref.read(fixedExpenseProvider.notifier).markPaid(payment.refId, payment.year, payment.month);
+                }
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                  content: Text('${payment.title} marcado como pago'),
+                  action: SnackBarAction(
+                    label: 'Desfazer',
+                    onPressed: () {
+                      if (isCard) {
+                        ref.read(paymentCardProvider.notifier).unmarkBillPaid(payment.refId, payment.year, payment.month);
+                      } else {
+                        ref.read(fixedExpenseProvider.notifier).unmarkPaid(payment.refId, payment.year, payment.month);
+                      }
+                    },
                   ),
-                ],
-              ),
-            ),
-            Icon(Icons.arrow_forward_ios_rounded, color: AppColors.primary.withOpacity(0.45), size: 13),
-          ],
-        ),
+                ));
+              },
+            )
+          else
+            const SizedBox(width: 40),
+        ],
       ),
     );
   }

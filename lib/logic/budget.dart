@@ -5,9 +5,16 @@ import 'money.dart';
 
 const merivaId = 'meriva-001';
 
-/// Household expenses: everything except business vehicles (the Fiorino is tracked on its own screen).
+/// Household expenses: everything except business vehicles (the Fiorino is tracked on its own
+/// screen) and Studio mirrors — a Studio expense already lowers the pró-labore that counts as
+/// income, so counting its card-bill mirror again would charge it twice.
 bool isHouseholdExpense(Transaction t) =>
-    t.type == TransactionType.expense && (t.vehicleId == null || t.vehicleId == merivaId);
+    t.type == TransactionType.expense &&
+    (t.vehicleId == null || t.vehicleId == merivaId) &&
+    t.studioEntryId == null;
+
+/// Money back on a card (estorno, bill adjustment): it lowers spending, it is not income.
+bool isCardRefund(Transaction t) => t.type == TransactionType.income && t.cardId != null;
 
 String fixedExpenseTransactionId(String fixedId, DateTime month) => 'fe-$fixedId-${month.year}-${month.month}';
 
@@ -52,6 +59,7 @@ BudgetSnapshot computeBudget({
   Set<String> paidFixedExpenseIds = const {},
   double fiorinoMonthAvailable = 0,
   double studioMonthProlabore = 0,
+  bool includeOverdueReceivables = true,
 }) {
   final today = dateOnly(now);
   final endOfToday = today.add(const Duration(days: 1));
@@ -64,9 +72,14 @@ BudgetSnapshot computeBudget({
   double monthExpenses = 0;
   double weekSpent = 0;
 
+  final transactionIds = <String>{};
   for (final t in transactions) {
+    transactionIds.add(t.id);
     if (!_inMonth(t.date, now)) continue;
-    if (t.type == TransactionType.income) {
+    if (isCardRefund(t)) {
+      monthExpenses -= t.amount;
+      if (!t.date.isBefore(spendFrom) && t.date.isBefore(endOfToday)) weekSpent -= t.amount;
+    } else if (t.type == TransactionType.income) {
       monthIncome += t.amount;
     } else if (isHouseholdExpense(t)) {
       // Future-dated expenses in this month (e.g. installments) are already committed money.
@@ -75,18 +88,28 @@ BudgetSnapshot computeBudget({
     }
   }
 
-  // Receivables due this month or earlier that haven't been received yet
-  final thisMonthEnd = DateTime(now.year, now.month + 1, 0);
+  // Receivables still to come in this month (and, for the current month, overdue ones).
   final receivablesDue = receivables
       .where((r) =>
           r.status != ReceivableStatus.received &&
-          !r.expectedDate.isAfter(thisMonthEnd))
+          r.expectedDate.isBefore(nextMonthStart) &&
+          (includeOverdueReceivables || !r.expectedDate.isBefore(monthStart)))
       .fold(0.0, (s, r) => s + r.amountToReceive);
 
-  // pendingFixed: active personal fixed expenses NOT yet marked paid this month
-  final pendingFixed = personalFixed
-      .where((fe) => fe.isActive && !paidFixedExpenseIds.contains(fe.id))
-      .fold(0.0, (s, fe) => s + fe.amount);
+  // Each active fixed expense counts exactly once in the month:
+  // - applied (its "fe-" transaction exists): already inside monthExpenses;
+  // - marked paid but not applied: spent, so it goes into monthExpenses;
+  // - neither: still to pay → pendingFixed.
+  var pendingFixed = 0.0;
+  for (final fe in personalFixed) {
+    if (!fe.isActive) continue;
+    if (transactionIds.contains(fixedExpenseTransactionId(fe.id, now))) continue;
+    if (paidFixedExpenseIds.contains(fe.id)) {
+      monthExpenses += fe.amount;
+    } else {
+      pendingFixed += fe.amount;
+    }
+  }
 
   return BudgetSnapshot(
     monthIncome: roundCents(monthIncome),

@@ -48,15 +48,28 @@ class FixedExpense {
     cardId: map['card_id'] as String?,
   );
 
-  FixedExpense copyWith({bool? isActive}) => FixedExpense(
+  FixedExpense copyWith({
+    String? description,
+    double? amount,
+    String? category,
+    String? scope,
+    bool? isActive,
+    int? dueDay,
+    PaymentMethod? paymentMethod,
+    String? cardId,
+    bool clearPayment = false,
+  }) => FixedExpense(
     id: id,
-    description: description,
-    amount: amount,
-    category: category,
-    scope: scope,
-    dueDay: dueDay,
+    description: description ?? this.description,
+    amount: amount ?? this.amount,
+    category: category ?? this.category,
+    scope: scope ?? this.scope,
+    dueDay: dueDay ?? this.dueDay,
     isActive: isActive ?? this.isActive,
-    paymentMethod: paymentMethod,
-    cardId: cardId,
+    paymentMethod: clearPayment ? null : (paymentMethod ?? this.paymentMethod),
+    cardId: clearPayment ? null : (cardId ?? this.cardId),
   );
+
+  /// Paid with a credit card: the money leaves through the card bill, not on its own.
+  bool get isOnCard => paymentMethod == PaymentMethod.credit && cardId != null;
 }

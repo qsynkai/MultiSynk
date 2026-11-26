@@ -8,6 +8,7 @@ import '../providers/finance_provider.dart';
 import '../models/payment_card.dart';
 import '../models/transaction.dart';
 import '../logic/money.dart';
+import '../logic/card_bills.dart';
 
 class CardsScreen extends ConsumerWidget {
   const CardsScreen({super.key});
@@ -69,16 +70,16 @@ class CardsScreen extends ConsumerWidget {
                           itemCount: cardState.cards.length,
                           itemBuilder: (context, i) {
                             final card = cardState.cards[i];
-                            final total = cardCycleTotal(card, finance.transactions);
+                            final bills = cardBillsAt(card, finance.transactions, cardState.billPayments, DateTime.now());
                             final color = _hexColor(card.color);
                             return _CardTile(
                               card: card,
-                              cycleTotal: total,
+                              bills: bills,
                               color: color,
                               fmt: fmt,
                               onEdit: () => _showEditCardSheet(context, ref, card),
                               onDelete: () => ref.read(paymentCardProvider.notifier).delete(card.id),
-                              onAdjust: () => _showAdjustBillSheet(context, ref, card, total),
+                              onAdjust: (bill) => _showAdjustBillSheet(context, ref, bill),
                             );
                           },
                         ),
@@ -305,9 +306,12 @@ class CardsScreen extends ConsumerWidget {
       ),
     );
   }
-  void _showAdjustBillSheet(BuildContext context, WidgetRef ref, PaymentCard card, double currentTotal) {
+  void _showAdjustBillSheet(BuildContext context, WidgetRef ref, CardBill bill) {
     final fmt = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
+    final card = bill.card;
+    final currentTotal = bill.total;
     final newTotalCtrl = TextEditingController(text: currentTotal.toStringAsFixed(2).replaceAll('.', ','));
+    final dueLabel = DateFormat('dd/MM').format(bill.dueDate);
 
     showModalBottomSheet(
       context: context,
@@ -322,7 +326,7 @@ class CardsScreen extends ConsumerWidget {
           children: [
             Text('Corrigir fatura — ${card.name}', style: const TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
-            Text('Fatura atual: ${fmt.format(currentTotal)}', style: const TextStyle(color: AppColors.textMuted, fontSize: 13)),
+            Text('Fatura com vencimento em $dueLabel: ${fmt.format(currentTotal)}', style: const TextStyle(color: AppColors.textMuted, fontSize: 13)),
             const SizedBox(height: 16),
             TextField(
               controller: newTotalCtrl,
@@ -333,24 +337,30 @@ class CardsScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 8),
             const Text(
-              'O app vai criar um ajuste para igualar a fatura ao valor informado.',
+              'O app lança um ajuste nessa fatura para ela bater com o valor do banco. '
+              'Valores menores entram como estorno (reduzem os gastos do mês).',
               style: TextStyle(color: AppColors.textMuted, fontSize: 12),
             ),
             const SizedBox(height: 20),
             ElevatedButton(
               onPressed: () {
-                final newTotal = parseMoney(newTotalCtrl.text);
+                final text = newTotalCtrl.text.trim();
+                final newTotal = RegExp(r'^[R$\s]*0+([.,]0+)?$').hasMatch(text) ? 0.0 : parseMoney(text);
                 if (newTotal == null) return;
-                final diff = newTotal - currentTotal;
-                if (diff == 0) { Navigator.pop(ctx); return; }
+                final diff = roundCents(newTotal - currentTotal);
+                if (diff == 0) {
+                  Navigator.pop(ctx);
+                  return;
+                }
                 ref.read(financeProvider.notifier).addTransaction(Transaction(
                   id: const Uuid().v4(),
                   description: diff > 0
-                      ? 'Ajuste fatura ${card.name} (+${fmt.format(diff.abs())})'
-                      : 'Ajuste fatura ${card.name} (-${fmt.format(diff.abs())})',
+                      ? 'Ajuste fatura ${card.name} $dueLabel (+${fmt.format(diff.abs())})'
+                      : 'Estorno/ajuste fatura ${card.name} $dueLabel (-${fmt.format(diff.abs())})',
                   amount: diff.abs(),
                   type: diff > 0 ? TransactionType.expense : TransactionType.income,
-                  date: DateTime.now(),
+                  date: bill.dateInsideCycle(DateTime.now()),
+                  category: 'ajuste_fatura',
                   paymentMethod: PaymentMethod.credit,
                   cardId: card.id,
                 ));
@@ -366,18 +376,18 @@ class CardsScreen extends ConsumerWidget {
   }
 }
 
-class _CardTile extends ConsumerWidget {
+class _CardTile extends StatelessWidget {
   final PaymentCard card;
-  final double cycleTotal;
+  final CardBillsNow bills;
   final Color color;
   final NumberFormat fmt;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
-  final VoidCallback onAdjust;
+  final ValueChanged<CardBill> onAdjust;
 
   const _CardTile({
     required this.card,
-    required this.cycleTotal,
+    required this.bills,
     required this.color,
     required this.fmt,
     required this.onEdit,
@@ -386,18 +396,8 @@ class _CardTile extends ConsumerWidget {
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final now = DateTime.now();
-    final cardState = ref.watch(paymentCardProvider);
-    final isBillPaid = cardState.isBillPaid(card.id, now.year, now.month);
-    final days = card.daysUntilDue;
-    final daysLabel = days == 0
-        ? 'Vence hoje!'
-        : days == 1
-            ? 'Vence amanhã'
-            : 'Vence em $days dias';
-    final urgentColor = days <= 3 ? AppColors.danger : days <= 7 ? AppColors.warning : AppColors.success;
-
     return Container(
       margin: const EdgeInsets.only(top: 12),
       decoration: BoxDecoration(
@@ -450,6 +450,10 @@ class _CardTile extends ConsumerWidget {
                     builder: (ctx) => AlertDialog(
                       backgroundColor: AppColors.surface,
                       title: const Text('Remover cartão?', style: TextStyle(color: AppColors.textPrimary)),
+                      content: const Text(
+                        'Os lançamentos continuam em Finanças, mas deixam de aparecer em faturas.',
+                        style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                      ),
                       actions: [
                         TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
                         TextButton(onPressed: () { Navigator.pop(ctx); onDelete(); }, child: const Text('Remover', style: TextStyle(color: AppColors.danger))),
@@ -460,83 +464,138 @@ class _CardTile extends ConsumerWidget {
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                Expanded(
-                  child: GestureDetector(
-                    onTap: onAdjust,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Text('Fatura atual', style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
-                            const SizedBox(width: 6),
-                            Icon(Icons.edit_rounded, color: color.withOpacity(0.5), size: 13),
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        Text(fmt.format(cycleTotal), style: TextStyle(color: color, fontSize: 20, fontWeight: FontWeight.w700)),
-                      ],
-                    ),
+          if (bills.toPay != null) ...[
+            _BillSection(bill: bills.toPay!, now: now, color: color, fmt: fmt, onAdjust: onAdjust),
+            const Divider(height: 1, color: AppColors.surfaceBorder),
+          ],
+          _BillSection(bill: bills.open, now: now, color: color, fmt: fmt, onAdjust: onAdjust),
+        ],
+      ),
+    );
+  }
+}
+
+/// One bill inside a card tile: status, closing/due dates, amount and the "paid" toggle.
+class _BillSection extends ConsumerWidget {
+  final CardBill bill;
+  final DateTime now;
+  final Color color;
+  final NumberFormat fmt;
+  final ValueChanged<CardBill> onAdjust;
+
+  const _BillSection({required this.bill, required this.now, required this.color, required this.fmt, required this.onAdjust});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final closed = bill.isClosedAt(now);
+    final days = bill.daysUntilDueAt(now);
+    final dateFmt = DateFormat('dd/MM');
+    final weekday = DateFormat('EEE', 'pt_BR').format(bill.dueDate).replaceAll('.', '');
+    final title = closed ? 'Fatura fechada' : 'Fatura aberta';
+    final subtitle = closed
+        ? 'Fechou ${dateFmt.format(bill.closingDate)} · vence $weekday ${dateFmt.format(bill.dueDate)}'
+        : 'Fecha ${dateFmt.format(bill.closingDate)} · vence $weekday ${dateFmt.format(bill.dueDate)}';
+
+    final String badge;
+    final Color badgeColor;
+    if (bill.isPaid) {
+      badge = 'Paga';
+      badgeColor = AppColors.success;
+    } else if (days < 0) {
+      badge = 'Atrasada ${-days}d';
+      badgeColor = AppColors.danger;
+    } else {
+      badge = days == 0 ? 'Vence hoje!' : days == 1 ? 'Vence amanhã' : 'Vence em $days dias';
+      badgeColor = days <= 3 ? AppColors.danger : days <= 7 ? AppColors.warning : AppColors.success;
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      child: Column(
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => onAdjust(bill),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text(title, style: TextStyle(color: closed ? AppColors.textPrimary : AppColors.textMuted, fontSize: 12, fontWeight: FontWeight.w600)),
+                          const SizedBox(width: 6),
+                          Icon(Icons.edit_rounded, color: color.withOpacity(0.5), size: 13),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        fmt.format(bill.total),
+                        style: TextStyle(color: closed ? color : color.withOpacity(0.75), fontSize: closed ? 22 : 18, fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(subtitle, style: const TextStyle(color: AppColors.textMuted, fontSize: 11)),
+                      if (!closed)
+                        const Text('Ainda recebe compras — o valor pode subir', style: TextStyle(color: AppColors.textMuted, fontSize: 10)),
+                    ],
                   ),
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: urgentColor.withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: urgentColor.withOpacity(0.3)),
-                  ),
-                  child: Text(daysLabel, style: TextStyle(color: urgentColor, fontSize: 12, fontWeight: FontWeight.w500)),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: badgeColor.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: badgeColor.withOpacity(0.3)),
                 ),
-              ],
-            ),
+                child: Text(badge, style: TextStyle(color: badgeColor, fontSize: 12, fontWeight: FontWeight.w500)),
+              ),
+            ],
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-            child: GestureDetector(
+          if (closed || bill.isPaid) ...[
+            const SizedBox(height: 10),
+            GestureDetector(
               onTap: () {
-                if (isBillPaid) {
-                  ref.read(paymentCardProvider.notifier).unmarkBillPaid(card.id, now.year, now.month);
+                final notifier = ref.read(paymentCardProvider.notifier);
+                if (bill.isPaid) {
+                  notifier.unmarkBillPaid(bill.card.id, bill.year, bill.month);
                 } else {
-                  ref.read(paymentCardProvider.notifier).markBillPaid(card.id, now.year, now.month, amount: cycleTotal);
+                  notifier.markBillPaid(bill.card.id, bill.year, bill.month, amount: bill.total);
                 }
               },
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 180),
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 decoration: BoxDecoration(
-                  color: isBillPaid ? AppColors.success.withOpacity(0.12) : AppColors.surfaceLight,
+                  color: bill.isPaid ? AppColors.success.withOpacity(0.12) : AppColors.surfaceLight,
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: isBillPaid ? AppColors.success.withOpacity(0.5) : AppColors.surfaceBorder,
-                  ),
+                  border: Border.all(color: bill.isPaid ? AppColors.success.withOpacity(0.5) : AppColors.surfaceBorder),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Icon(
-                      isBillPaid ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-                      color: isBillPaid ? AppColors.success : AppColors.textMuted,
+                      bill.isPaid ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                      color: bill.isPaid ? AppColors.success : AppColors.textMuted,
                       size: 16,
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      isBillPaid ? 'Fatura paga' : 'Marcar fatura como paga',
+                      bill.isPaid
+                          ? 'Fatura de ${dateFmt.format(bill.dueDate)} paga'
+                          : 'Marcar fatura de ${dateFmt.format(bill.dueDate)} como paga',
                       style: TextStyle(
-                        color: isBillPaid ? AppColors.success : AppColors.textMuted,
+                        color: bill.isPaid ? AppColors.success : AppColors.textMuted,
                         fontSize: 13,
-                        fontWeight: isBillPaid ? FontWeight.w600 : FontWeight.w400,
+                        fontWeight: bill.isPaid ? FontWeight.w600 : FontWeight.w400,
                       ),
                     ),
                   ],
                 ),
               ),
             ),
-          ),
+          ],
         ],
       ),
     );

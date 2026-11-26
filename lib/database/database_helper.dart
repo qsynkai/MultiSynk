@@ -250,6 +250,11 @@ class DatabaseHelper {
     }
   }
 
+  Future<bool> _tableExists(DatabaseExecutor db, String table) async {
+    final rows = await db.rawQuery("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [table]);
+    return rows.isNotEmpty;
+  }
+
   Future<bool> _hasColumn(DatabaseExecutor db, String table, String column) async {
     final info = await db.rawQuery('PRAGMA table_info($table)');
     return info.any((c) => c['name'] == column);
@@ -259,6 +264,8 @@ class DatabaseHelper {
   Future<void> _addSyncSchema(Database db, {required bool stampExisting}) async {
     final now = _clock();
     for (final spec in syncTables) {
+      // Tables introduced after v9 are created later with these columns already.
+      if (!await _tableExists(db, spec.name)) continue;
       if (!await _hasColumn(db, spec.name, 'updated_at')) {
         await db.execute('ALTER TABLE ${spec.name} ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0');
       }
@@ -643,6 +650,34 @@ class DatabaseHelper {
     return maps.map(StudioEntry.fromMap).toList();
   }
 
+  /// Saves an edited studio entry and keeps the Finance mirror (shown on the card bill)
+  /// in step: same amount, description, date and card.
+  Future<void> updateStudioEntry(StudioEntry entry) async {
+    final db = await database;
+    await _put('studio_entries', entry.toMap());
+    final linked = await db.query('transactions', where: 'studio_entry_id = ?', whereArgs: [entry.id]);
+    for (final row in linked) {
+      final t = Transaction.fromMap(row);
+      if (!entry.isExpense || entry.cardId == null) {
+        await _remove('transactions', [t.id]);
+        continue;
+      }
+      await _put('transactions', Transaction(
+        id: t.id,
+        description: '[Studio] ${entry.description}',
+        amount: entry.amount,
+        type: TransactionType.expense,
+        date: entry.date,
+        paymentMethod: entry.paymentMethod,
+        cardId: entry.cardId,
+        installments: entry.installments,
+        installmentNumber: entry.installmentNumber,
+        installmentGroupId: entry.installmentGroupId,
+        studioEntryId: entry.id,
+      ).toMap());
+    }
+  }
+
   Future<void> deleteStudioEntry(String id) async {
     final db = await database;
     // Cascade: delete any mirrored Finance transactions linked to this studio entry
@@ -720,15 +755,18 @@ class DatabaseHelper {
     return maps.map(FixedExpensePayment.fromMap).toList();
   }
 
+  /// One row per (expense, month). Rows with another id for the same month (older app
+  /// versions, or the other phone) are removed so the month never ends up "paid twice".
   Future<void> upsertFixedExpensePayment(FixedExpensePayment p) async {
     final db = await database;
     final existing = await db.query('fixed_expense_payments',
         columns: ['id'],
         where: 'fixed_expense_id = ? AND year = ? AND month = ?',
         whereArgs: [p.fixedExpenseId, p.year, p.month]);
-    if (existing.isNotEmpty) {
-      await _remove('fixed_expense_payments', [for (final r in existing) r['id'] as String]);
-    }
+    await _remove('fixed_expense_payments', [
+      for (final r in existing)
+        if (r['id'] != p.id) r['id'] as String
+    ]);
     await _put('fixed_expense_payments', p.toMap());
   }
 
@@ -738,9 +776,7 @@ class DatabaseHelper {
         columns: ['id'],
         where: 'fixed_expense_id = ? AND year = ? AND month = ?',
         whereArgs: [fixedExpenseId, year, month]);
-    if (rows.isNotEmpty) {
-      await _remove('fixed_expense_payments', [rows.first['id'] as String]);
-    }
+    await _remove('fixed_expense_payments', [for (final r in rows) r['id'] as String]);
   }
 
   // ── Card bill payments ───────────────────────────────────────────────────────
@@ -761,9 +797,10 @@ class DatabaseHelper {
         columns: ['id'],
         where: 'card_id = ? AND year = ? AND month = ?',
         whereArgs: [p.cardId, p.year, p.month]);
-    if (existing.isNotEmpty) {
-      await _remove('card_bill_payments', [for (final r in existing) r['id'] as String]);
-    }
+    await _remove('card_bill_payments', [
+      for (final r in existing)
+        if (r['id'] != p.id) r['id'] as String
+    ]);
     await _put('card_bill_payments', p.toMap());
   }
 
@@ -773,9 +810,7 @@ class DatabaseHelper {
         columns: ['id'],
         where: 'card_id = ? AND year = ? AND month = ?',
         whereArgs: [cardId, year, month]);
-    if (rows.isNotEmpty) {
-      await _remove('card_bill_payments', [rows.first['id'] as String]);
-    }
+    await _remove('card_bill_payments', [for (final r in rows) r['id'] as String]);
   }
 
   // ── Shopping items ──────────────────────────────────────────────────────────

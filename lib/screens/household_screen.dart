@@ -204,7 +204,7 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
                             switch (s) {
                               SyncState.syncing => 'Sincronizando...',
                               SyncState.offline => 'Sem internet: as alterações sobem quando a conexão voltar.',
-                              SyncState.error => 'Falha ao sincronizar. Puxe para baixo para tentar de novo.',
+                              SyncState.error => 'Falha ao sincronizar — toque em Agora para tentar de novo.\n${SyncService.lastError ?? ''}',
                               SyncState.idle => SyncService.lastSyncAt == null
                                   ? 'Sincronização automática ativa.'
                                   : 'Sincronizado às ${DateFormat('HH:mm').format(SyncService.lastSyncAt!)}',

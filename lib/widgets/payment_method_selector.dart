@@ -11,6 +11,7 @@ class PaymentMethodSelector extends StatelessWidget {
   final ValueChanged<PaymentMethod?> onMethodChanged;
   final ValueChanged<PaymentCard?> onCardChanged;
   final ValueChanged<int> onInstallmentsChanged;
+  final bool showInstallments;
 
   const PaymentMethodSelector({
     super.key,
@@ -21,6 +22,7 @@ class PaymentMethodSelector extends StatelessWidget {
     required this.onMethodChanged,
     required this.onCardChanged,
     required this.onInstallmentsChanged,
+    this.showInstallments = true,
   });
 
   @override
@@ -102,6 +104,7 @@ class PaymentMethodSelector extends StatelessWidget {
               ),
             ),
           ],
+          if (showInstallments) ...[
           const SizedBox(height: 12),
           const Text('Parcelamento', style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
           const SizedBox(height: 6),
@@ -133,6 +136,7 @@ class PaymentMethodSelector extends StatelessWidget {
               }).toList(),
             ),
           ),
+          ],
         ],
       ],
     );

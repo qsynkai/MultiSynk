@@ -131,7 +131,8 @@ void main() {
       }));
       await v8.insert('vehicles', {'id': 'meriva-001', 'name': 'Meriva', 'brand': 'Chevrolet', 'model': 'Meriva', 'color': 'Cinza Chumbo', 'plate': 'ABC1D23', 'year': null, 'notes': null});
       await v8.insert('vehicles', {'id': 'fiorino-001', 'name': 'Fiorino', 'brand': 'Fiat', 'model': 'Fiorino', 'color': 'Branca', 'plate': null, 'year': null, 'notes': null});
-      await v8.insert('transactions', tx('old', 123.45).toMap());
+      // v8 had no studio_entry_id column (added in v11).
+      await v8.insert('transactions', tx('old', 123.45).toMap()..remove('studio_entry_id'));
       await v8.insert('fiorino_config', const FiorinoConfig(safetyPercent: 0.12).toMap());
       await v8.close();
 

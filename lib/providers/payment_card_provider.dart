@@ -1,10 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:uuid/uuid.dart';
 import '../database/database_helper.dart';
-import '../logic/money.dart' show roundCents;
+import '../logic/card_bills.dart';
 import '../models/payment_card.dart';
 import '../models/card_bill_payment.dart';
-import '../models/transaction.dart';
 
 class PaymentCardState {
   final List<PaymentCard> cards;
@@ -65,7 +63,7 @@ class PaymentCardNotifier extends StateNotifier<PaymentCardState> {
 
   Future<void> markBillPaid(String cardId, int year, int month, {double? amount}) async {
     final payment = CardBillPayment(
-      id: const Uuid().v4(),
+      id: cardBillPaymentId(cardId, year, month),
       cardId: cardId,
       year: year,
       month: month,
@@ -85,28 +83,3 @@ class PaymentCardNotifier extends StateNotifier<PaymentCardState> {
 final paymentCardProvider = StateNotifierProvider<PaymentCardNotifier, PaymentCardState>(
   (ref) => PaymentCardNotifier(),
 );
-
-/// Total of the card's current billing cycle (cycle end is exclusive).
-double cardCycleTotal(PaymentCard card, List<Transaction> transactions, {DateTime? now}) {
-  final cycle = card.cycleAt(now ?? DateTime.now());
-  return roundCents(transactions
-      .where((t) =>
-          t.type == TransactionType.expense &&
-          t.cardId == card.id &&
-          !t.date.isBefore(cycle.start) &&
-          t.date.isBefore(cycle.end))
-      .fold(0.0, (sum, t) => sum + t.amount));
-}
-
-/// Total for a specific billing month (by due month).
-double cardMonthTotal(PaymentCard card, List<Transaction> transactions, int year, int month) {
-  final cycleRef = DateTime(year, month, card.dueDay);
-  final cycle = card.cycleAt(cycleRef);
-  return roundCents(transactions
-      .where((t) =>
-          t.type == TransactionType.expense &&
-          t.cardId == card.id &&
-          !t.date.isBefore(cycle.start) &&
-          t.date.isBefore(cycle.end))
-      .fold(0.0, (sum, t) => sum + t.amount));
-}

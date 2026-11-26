@@ -1724,12 +1724,10 @@ class _EntryList extends ConsumerWidget {
             const SizedBox(height: 20),
             ElevatedButton(
               onPressed: () {
-                final rawAmount = amountCtrl.text.replaceAll('.', '').replaceAll(',', '.');
-                final amount = double.tryParse(rawAmount);
-                if (descCtrl.text.isEmpty || amount == null || amount <= 0) return;
-                // Rebuild entry with updated fields
-                ref.read(studioProvider.notifier).deleteEntry(entry.id);
-                ref.read(studioProvider.notifier).addEntry(
+                final amount = parseMoney(amountCtrl.text);
+                if (descCtrl.text.trim().isEmpty || amount == null) return;
+                // Edit in place: deleting and re-adding raced and dropped the card-bill mirror.
+                ref.read(studioProvider.notifier).updateEntry(StudioEntry(
                   id: entry.id,
                   amount: amount,
                   type: entry.type,
@@ -1742,7 +1740,7 @@ class _EntryList extends ConsumerWidget {
                   installments: entry.installments,
                   installmentNumber: entry.installmentNumber,
                   installmentGroupId: entry.installmentGroupId,
-                );
+                ));
                 Navigator.pop(ctx);
               },
               style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(48)),

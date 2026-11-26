@@ -123,4 +123,85 @@ void main() {
     expect(b.weeklyBudget, 0);
     expect(b.weeklyBudget.isFinite, isTrue);
   });
+
+  group('each money movement counts exactly once', () {
+    const rent = FixedExpense(id: 'rent', description: 'Aluguel', amount: 400, scope: 'personal');
+    const net = FixedExpense(id: 'net', description: 'Internet', amount: 150, scope: 'personal');
+
+    test('fixed: applied → expense; paid only → expense; neither → pending; applied+paid → once', () {
+      final b = computeBudget(
+        now: now,
+        transactions: [tx(fixedExpenseTransactionId('rent', now), 400, DateTime(2026, 10, 10))],
+        receivables: const [],
+        personalFixed: const [rent, net],
+        paidFixedExpenseIds: const {'rent'},
+      );
+      expect(b.monthExpenses, 400);
+      expect(b.pendingFixed, 150);
+
+      final paidNotApplied = computeBudget(
+        now: now,
+        transactions: const [],
+        receivables: const [],
+        personalFixed: const [rent, net],
+        paidFixedExpenseIds: const {'net'},
+      );
+      expect(paidNotApplied.monthExpenses, 150, reason: 'paid money left the account');
+      expect(paidNotApplied.pendingFixed, 400);
+    });
+
+    test('Studio card mirror is not a household expense (pró-labore already paid for it)', () {
+      final b = computeBudget(
+        now: now,
+        transactions: [
+          Transaction(
+            id: 'm', description: '[Studio] Esmaltes', amount: 300, type: TransactionType.expense,
+            date: DateTime(2026, 10, 13), cardId: 'nu', studioEntryId: 'entry-1',
+          ),
+        ],
+        receivables: const [],
+        personalFixed: const [],
+        studioMonthProlabore: 1000,
+      );
+      expect(b.monthExpenses, 0);
+      expect(b.monthIncome, 1000);
+    });
+
+    test('refund on a card lowers spending instead of inflating income', () {
+      final b = computeBudget(
+        now: now,
+        transactions: [
+          tx('salary', 3000, DateTime(2026, 10, 5), type: TransactionType.income),
+          Transaction(id: 'buy', description: 'buy', amount: 500, type: TransactionType.expense, date: DateTime(2026, 10, 13), cardId: 'nu'),
+          Transaction(id: 'refund', description: 'estorno', amount: 200, type: TransactionType.income, date: DateTime(2026, 10, 13), cardId: 'nu'),
+        ],
+        receivables: const [],
+        personalFixed: const [],
+      );
+      expect(b.monthIncome, 3000);
+      expect(b.monthExpenses, 300);
+      expect(b.weekSpent, 300);
+    });
+
+    test('a receivable due on the last afternoon of the month still counts', () {
+      final b = computeBudget(
+        now: now,
+        transactions: const [],
+        receivables: [rec('late', 800, DateTime(2026, 10, 31, 15))],
+        personalFixed: const [],
+      );
+      expect(b.receivablesDue, 800);
+    });
+
+    test('planning a future month does not carry overdue receivables into it', () {
+      final b = computeBudget(
+        now: DateTime(2026, 12, 15),
+        transactions: const [],
+        receivables: [rec('old', 500, DateTime(2026, 10, 1)), rec('dec', 100, DateTime(2026, 12, 20))],
+        personalFixed: const [],
+        includeOverdueReceivables: false,
+      );
+      expect(b.receivablesDue, 100);
+    });
+  });
 }
