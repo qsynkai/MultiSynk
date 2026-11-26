@@ -5,7 +5,6 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import android.net.Uri
 import android.util.Log
 import android.view.View
@@ -13,10 +12,8 @@ import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
 import es.antonborri.home_widget.HomeWidgetPlugin
 import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import java.util.concurrent.TimeUnit
 
 class BudgetWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
@@ -41,16 +38,6 @@ class BudgetWidget : AppWidgetProvider() {
         private const val ROUTE_FIORINO = "multisynk://fiorino"
         private val ROUTES = listOf(ROUTE_HOME, ROUTE_FINANCE, ROUTE_CARDS, ROUTE_PLANNING, ROUTE_TASKS, ROUTE_FIORINO)
 
-        private val PAY_ROWS = intArrayOf(R.id.widget_pay_1, R.id.widget_pay_2, R.id.widget_pay_3, R.id.widget_pay_4)
-        private val PAY_DATE = intArrayOf(R.id.widget_pay_1_date, R.id.widget_pay_2_date, R.id.widget_pay_3_date, R.id.widget_pay_4_date)
-        private val PAY_TITLE = intArrayOf(R.id.widget_pay_1_title, R.id.widget_pay_2_title, R.id.widget_pay_3_title, R.id.widget_pay_4_title)
-        private val PAY_WHEN = intArrayOf(R.id.widget_pay_1_when, R.id.widget_pay_2_when, R.id.widget_pay_3_when, R.id.widget_pay_4_when)
-        private val PAY_AMOUNT = intArrayOf(R.id.widget_pay_1_amount, R.id.widget_pay_2_amount, R.id.widget_pay_3_amount, R.id.widget_pay_4_amount)
-
-        private val RED = Color.parseColor("#FFF87171")
-        private val YELLOW = Color.parseColor("#FFFACC15")
-        private val MUTED = Color.parseColor("#99FFFFFF")
-
         // Plain PendingIntent instead of HomeWidgetLaunchIntent, which sets a background-activity
         // start option that newer Android versions reject. Action/data still match what the
         // home_widget plugin reads in Dart.
@@ -66,30 +53,9 @@ class BudgetWidget : AppWidgetProvider() {
             )
         }
 
-        private fun startOfToday(): Long = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-
-        /** Days from today to [isoDate] (yyyy-MM-dd); negative when overdue. Null if unparseable. */
-        private fun daysUntil(isoDate: String): Int? = try {
-            val due = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(isoDate) ?: return null
-            Math.round((due.time - startOfToday()).toDouble() / TimeUnit.DAYS.toMillis(1)).toInt()
-        } catch (e: Exception) {
-            null
-        }
-
-        private fun whenLabel(days: Int, isCard: Boolean): String = when {
-            days < -1 -> "Atrasada há ${-days} dias"
-            days == -1 -> "Venceu ontem"
-            days == 0 -> "Vence HOJE"
-            days == 1 -> "Vence amanhã"
-            else -> "Em $days dias"
-        } + if (isCard) " · fatura" else ""
-
         fun updateAppWidget(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int) {
-            val data = HomeWidgetPlugin.getData(context)
-            fun str(key: String, default: String = "") = data.getString(key, default) ?: default
+            val prefs = HomeWidgetPlugin.getData(context)
+            fun str(key: String, default: String = "") = prefs.getString(key, default) ?: default
 
             val views = RemoteViews(context.packageName, R.layout.budget_widget)
             val ptBr = Locale("pt", "BR")
@@ -115,65 +81,40 @@ class BudgetWidget : AppWidgetProvider() {
             val fiorino = str("fiorino_today")
             views.setTextViewText(R.id.widget_fiorino, if (fiorino.isEmpty()) "lançar ›" else fiorino)
 
-            // A pagar — countdown computed now, from the stored due dates.
-            val dayMonth = SimpleDateFormat("dd/MM", ptBr)
-            val iso = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-            var shown = 0
-            var overdue = 0
-            for (i in PAY_ROWS.indices) {
-                val n = i + 1
-                val title = str("pay_${n}_title")
-                val due = str("pay_${n}_due")
-                val days = if (due.isEmpty()) null else daysUntil(due)
-                if (title.isEmpty() || days == null) {
-                    views.setViewVisibility(PAY_ROWS[i], View.GONE)
-                    continue
-                }
-                shown++
-                if (days < 0) overdue++
-                val isCard = str("pay_${n}_card") == "1"
-                val chipText = try { dayMonth.format(iso.parse(due)!!) } catch (e: Exception) { due }
-                views.setViewVisibility(PAY_ROWS[i], View.VISIBLE)
-                views.setTextViewText(PAY_DATE[i], chipText)
-                views.setInt(
-                    PAY_DATE[i], "setBackgroundResource",
-                    when {
-                        days <= 2 -> R.drawable.widget_chip_danger
-                        days <= 7 -> R.drawable.widget_chip_warning
-                        else -> R.drawable.widget_chip_neutral
-                    }
-                )
-                views.setTextViewText(PAY_TITLE[i], title)
-                views.setTextViewText(PAY_WHEN[i], whenLabel(days, isCard))
-                views.setTextColor(PAY_WHEN[i], if (days <= 2) RED else if (days <= 7) YELLOW else MUTED)
-                views.setTextViewText(PAY_AMOUNT[i], str("pay_${n}_amount"))
+            // A pagar — scrollable list fed by PaymentsWidgetService (countdown computed there).
+            val serviceIntent = Intent(context, PaymentsWidgetService::class.java).apply {
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+                data = Uri.parse(toUri(Intent.URI_INTENT_SCHEME))
             }
-            views.setViewVisibility(R.id.widget_pay_empty, if (shown == 0) View.VISIBLE else View.GONE)
-            val total = str("pay_count").toIntOrNull() ?: shown
-            val more = if (total > shown) "+${total - shown} · " else ""
+            @Suppress("DEPRECATION")
+            views.setRemoteAdapter(R.id.widget_pay_list, serviceIntent)
+            views.setEmptyView(R.id.widget_pay_list, R.id.widget_pay_empty)
+            val total = str("pay_count").toIntOrNull() ?: 0
+            val overdue = str("pay_overdue").toIntOrNull() ?: 0
+            val week = str("pay_week_total")
             views.setTextViewText(
                 R.id.widget_pay_summary,
                 when {
-                    shown == 0 -> ""
-                    overdue > 0 -> "$more$overdue atrasada${if (overdue > 1) "s" else ""} · 7 dias: ${str("pay_week_total")}"
-                    else -> "${more}7 dias: ${str("pay_week_total")}"
+                    total == 0 -> ""
+                    overdue > 0 -> "$overdue atrasada${if (overdue > 1) "s" else ""} · 7 dias: $week"
+                    else -> "$total contas · 7 dias: $week"
                 }
             )
+            // Row taps: the template must be mutable so each row's fill-in intent can be merged.
+            val rowTemplate = PendingIntent.getActivity(
+                context, 100,
+                Intent(context, MainActivity::class.java).apply {
+                    action = HomeWidgetLaunchIntent.HOME_WIDGET_LAUNCH_ACTION
+                    data = Uri.parse(ROUTE_PLANNING)
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+            )
+            views.setPendingIntentTemplate(R.id.widget_pay_list, rowTemplate)
 
-            // Tasks
-            val taskIds = intArrayOf(R.id.widget_task_1, R.id.widget_task_2, R.id.widget_task_3)
-            val tasks = listOf(str("task_1"), str("task_2"), str("task_3"))
-            if (tasks.all { it.isEmpty() }) {
-                views.setTextViewText(R.id.widget_task_1, "Nenhuma tarefa pendente ✓")
-                views.setViewVisibility(R.id.widget_task_1, View.VISIBLE)
-                views.setViewVisibility(R.id.widget_task_2, View.GONE)
-                views.setViewVisibility(R.id.widget_task_3, View.GONE)
-            } else {
-                tasks.forEachIndexed { i, title ->
-                    views.setTextViewText(taskIds[i], "•  $title")
-                    views.setViewVisibility(taskIds[i], if (title.isEmpty()) View.GONE else View.VISIBLE)
-                }
-            }
+            // Top task
+            val task = str("task_1")
+            views.setTextViewText(R.id.widget_task_1, if (task.isEmpty()) "Nenhuma tarefa pendente ✓" else "•  $task")
 
             val updated = str("updated_at")
             views.setTextViewText(R.id.widget_updated, if (updated.isEmpty()) "Abra o app para carregar" else "Dados de $updated")
@@ -188,6 +129,8 @@ class BudgetWidget : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_btn_tasks, open(ROUTE_TASKS))
 
             appWidgetManager.updateAppWidget(appWidgetId, views)
+            @Suppress("DEPRECATION")
+            appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetId, R.id.widget_pay_list)
         }
     }
 }

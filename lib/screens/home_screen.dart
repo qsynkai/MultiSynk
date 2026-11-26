@@ -225,7 +225,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             available: budget.available,
             fiorinoToday: fiorino.todayEntry?.amount,
             topTasks: topTasks,
-            payments: upcoming,
+            // The widget lists everything for the next ~2 months so no date is forgotten.
+            payments: upcomingPayments(
+              now: now,
+              fixedExpenses: fixedState.expenses,
+              fixedPayments: fixedState.payments,
+              cards: cardState.cards,
+              transactions: finance.transactions,
+              billPayments: cardState.billPayments,
+              horizonDays: 62,
+            ),
           ));
     }
 

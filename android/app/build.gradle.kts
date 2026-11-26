@@ -32,6 +32,11 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName("debug")
+            // R8 renames/strips plugin classes that are looked up by name at runtime
+            // (package:jni, shared_preferences, supabase deps) and the app opened to a
+            // black screen. A personal app does not need the size savings.
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
     }
 }

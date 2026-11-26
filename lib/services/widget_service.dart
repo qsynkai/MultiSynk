@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:home_widget/home_widget.dart';
 import 'package:intl/intl.dart';
@@ -5,15 +6,13 @@ import '../logic/upcoming.dart';
 
 /// Pushes the home-screen numbers to the Android widget.
 ///
-/// Payments are sent with their raw due date (yyyy-MM-dd); the widget computes
+/// Payments go as a JSON list with raw due dates (yyyy-MM-dd); the widget computes
 /// "Hoje / Amanhã / Em 3 dias / Atrasada" itself on every refresh, so the countdown stays
 /// right even when the app has not been opened for days.
 class WidgetService {
   static final _fmt = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$ ');
   static final _day = DateFormat('yyyy-MM-dd');
   static String? _lastSignature;
-
-  static const maxPayments = 4;
 
   static Future<void> update({
     required double weeklyBudget,
@@ -47,17 +46,17 @@ class WidgetService {
       'pay_week_total': _fmt.format(weekTotal),
       'pay_overdue': '$overdue',
     };
-    for (var i = 0; i < maxPayments; i++) {
-      final p = i < payments.length ? payments[i] : null;
-      data['pay_${i + 1}_title'] = p == null
-          ? ''
-          : p.kind == UpcomingKind.cardBill && p.isEstimate
-              ? '${p.title} (aberta)'
-              : p.title;
-      data['pay_${i + 1}_amount'] = p == null ? '' : _fmt.format(p.amount);
-      data['pay_${i + 1}_due'] = p == null ? '' : _day.format(p.dueDate);
-      data['pay_${i + 1}_card'] = p?.kind == UpcomingKind.cardBill ? '1' : '0';
-    }
+    // Every upcoming payment (overdue + next ~2 months): the widget shows them in a scrollable list.
+    data['payments_json'] = jsonEncode([
+      for (final p in payments)
+        {
+          't': p.title,
+          'a': _fmt.format(p.amount),
+          'd': _day.format(p.dueDate),
+          'c': p.kind == UpcomingKind.cardBill,
+          'e': p.kind == UpcomingKind.cardBill && p.isEstimate,
+        }
+    ]);
 
     final signature = data.values.join('|');
     if (signature == _lastSignature) return;
