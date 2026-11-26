@@ -27,9 +27,6 @@ dependencies:
   # Widget Android (tela inicial)
   home_widget: ^0.6.0
 
-  # HTTP para OpenAI API
-  http: ^1.2.1
-
   # Variáveis de ambiente (.env)
   flutter_dotenv: ^5.2.1
 

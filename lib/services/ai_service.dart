@@ -1,37 +1,21 @@
 import 'dart:convert';
-import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
-import '../config/app_config.dart';
 import '../models/task.dart';
 import '../models/shopping_item.dart';
 import 'supabase_service.dart';
 
 class AiService {
-  static String get _apiKey => AppConfig.openaiApiKey;
-  static const String _baseUrl = 'https://api.openai.com/v1/chat/completions';
   static const String _model = 'gpt-4.1';
 
-  static bool get _available => SupabaseService.isSignedIn || _apiKey.isNotEmpty;
+  static bool get _available => SupabaseService.isSignedIn;
 
-  /// Prefers the Supabase `ai-proxy` function (key stays server-side);
-  /// falls back to a direct call only when a local key exists and the user is signed out.
+  /// All AI calls go through the Supabase `ai-proxy` Edge Function, which holds
+  /// the OpenAI key as a server-side secret. The key is never shipped in the app.
   static Future<Map<String, dynamic>?> _chat(Map<String, dynamic> body) async {
-    if (SupabaseService.isSignedIn) {
-      final res = await SupabaseService.client.functions.invoke('ai-proxy', body: body);
-      final data = res.data;
-      return data is Map<String, dynamic> ? data : jsonDecode(data as String);
-    }
-    if (_apiKey.isEmpty) return null;
-    final response = await http.post(
-      Uri.parse(_baseUrl),
-      headers: {
-        'Authorization': 'Bearer $_apiKey',
-        'Content-Type': 'application/json; charset=utf-8',
-      },
-      body: jsonEncode(body),
-    );
-    if (response.statusCode != 200) return null;
-    return jsonDecode(utf8.decode(response.bodyBytes));
+    if (!SupabaseService.isSignedIn) return null;
+    final res = await SupabaseService.client.functions.invoke('ai-proxy', body: body);
+    final data = res.data;
+    return data is Map<String, dynamic> ? data : jsonDecode(data as String);
   }
 
   static Future<List<Task>> analyzePriorities(List<Task> tasks) async {

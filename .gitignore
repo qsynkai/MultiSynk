@@ -29,3 +29,4 @@ android/key.properties
 # macOS / Windows
 .DS_Store
 Thumbs.db
+supabase/functions/.env

@@ -15,7 +15,7 @@ class AppConfig {
   static String get supabaseAnonKey =>
       kIsWeb ? _supabaseKeyDef : (dotenv.env['SUPABASE_ANON_KEY'] ?? '');
 
-  // Never embed the OpenAI key in the web bundle: compiled JS is publicly readable.
-  static String get openaiApiKey =>
-      kIsWeb ? '' : (dotenv.env['OPENAI_API_KEY'] ?? '');
+  // The OpenAI key is NOT read here on purpose: `.env` is bundled as an app
+  // asset (readable by anyone who unzips the APK). It lives only as a Supabase
+  // secret used by the `ai-proxy` Edge Function — see supabase/functions/.env.
 }
