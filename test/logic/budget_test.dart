@@ -72,8 +72,10 @@ void main() {
 
     test('weekly budget splits the money as it stood at the start of the week', () {
       expect(b.weeksLeft, 3);
-      expect(b.available, 6000 + 1200 - 2050 - 150);
-      expect(b.weeklyBudget, 1433.33); // (5000 + 350) / 3 - 350
+      expect(b.available, 6000 + 1200 - 2050 - 150); // projection (Planejamento)
+      expect(b.safeAvailable, 6000 - 2050 - 150); // receivables only count once received
+      expect(b.weeklyBudget, 1033.33); // (3800 + 350) / 3 - 350
+      expect(b.weeklyIfReceived, 400); // 1200 / 3
     });
   });
 
@@ -110,12 +112,25 @@ void main() {
     expect((b.weeklyBudget * 100).roundToDouble(), b.weeklyBudget * 100);
   });
 
-  test('weeksLeftInMonth counts today and started weeks', () {
-    expect(weeksLeftInMonth(DateTime(2026, 10, 31, 23)), 1);
-    expect(weeksLeftInMonth(DateTime(2026, 10, 25)), 1); // 7 days left
-    expect(weeksLeftInMonth(DateTime(2026, 10, 24)), 2); // 8 days left
-    expect(weeksLeftInMonth(DateTime(2026, 2, 1)), 4);
-    expect(weeksLeftInMonth(DateTime(2026, 10, 1)), 5);
+  test('weeksLeftInMonth counts calendar weeks (Mon..Sun) touching the rest of the month', () {
+    expect(weeksLeftInMonth(DateTime(2026, 10, 31, 23)), 1); // Saturday, last day
+    expect(weeksLeftInMonth(DateTime(2026, 10, 25)), 2); // Sunday: today + week of 26..31
+    expect(weeksLeftInMonth(DateTime(2026, 10, 26)), 1); // Monday of the last week
+    expect(weeksLeftInMonth(DateTime(2026, 10, 24)), 2); // Saturday
+    expect(weeksLeftInMonth(DateTime(2026, 2, 1)), 5); // Sunday 1st: 1 | 2-8 | 9-15 | 16-22 | 23-28
+    expect(weeksLeftInMonth(DateTime(2026, 10, 1)), 5); // Thursday 1st
+    expect(weeksLeftInMonth(DateTime(2026, 3, 1)), 6); // Sunday 1st of a 31-day month
+  });
+
+  test('on Sunday the rest of the month is not released in one day', () {
+    final sunday = DateTime(2026, 10, 25, 10);
+    final b = computeBudget(
+      now: sunday,
+      transactions: [tx('salary', 2000, DateTime(2026, 10, 5), type: TransactionType.income)],
+      receivables: const [],
+      personalFixed: const [],
+    );
+    expect(b.weeklyBudget, 1000); // 2000 split over this Sunday's week and the week of 26..31
   });
 
   test('empty data gives zero budget, never a division error', () {

@@ -222,7 +222,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             receivables: currentMonthReceivables,
             monthExpenses: combinedMonthExpenses,
             pendingFixed: pendingFixed,
-            available: budget.available,
+            available: budget.safeAvailable,
             fiorinoToday: fiorino.todayEntry?.amount,
             topTasks: topTasks,
             // The widget lists everything for the next ~2 months so no date is forgotten.
@@ -352,6 +352,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
                 child: _WeeklyBudgetCard(
                   budget: combinedWeeklyBudget,
+                  weeksLeft: budget.weeksLeft,
+                  safeAvailable: budget.safeAvailable,
+                  weeklyIfReceived: budget.weeklyIfReceived,
                   income: combinedMonthIncome,
                   expenses: combinedMonthExpenses,
                   receivables: currentMonthReceivables,
@@ -833,6 +836,9 @@ class _UpcomingRow extends ConsumerWidget {
 
 class _WeeklyBudgetCard extends StatelessWidget {
   final double budget;
+  final int weeksLeft;
+  final double safeAvailable;
+  final double weeklyIfReceived;
   final double income;
   final double expenses;
   final double receivables;
@@ -841,6 +847,9 @@ class _WeeklyBudgetCard extends StatelessWidget {
 
   const _WeeklyBudgetCard({
     required this.budget,
+    required this.weeksLeft,
+    required this.safeAvailable,
+    required this.weeklyIfReceived,
     required this.income,
     required this.expenses,
     required this.receivables,
@@ -909,9 +918,23 @@ class _WeeklyBudgetCard extends StatelessWidget {
           ),
           if (!isPositive)
             Text(
-              'Atenção: orçamento negativo',
-              style: TextStyle(color: AppColors.danger.withOpacity(0.8), fontSize: 12),
+              'Gastos passaram do seguro em ${fmt.format(budget.abs())} — segure até entrar dinheiro',
+              style: TextStyle(color: AppColors.danger.withOpacity(0.9), fontSize: 12),
             ),
+          const SizedBox(height: 6),
+          // How the number is made, in one line: nothing here depends on money that has not arrived.
+          Text(
+            'Livre no mês ${fmt.format(safeAvailable)} ÷ $weeksLeft semana${weeksLeft > 1 ? 's' : ''} (até domingo). '
+            'Já desconta gastos, fixas a pagar e cartão; só conta dinheiro que já entrou.',
+            style: TextStyle(color: Colors.white.withOpacity(0.55), fontSize: 11, height: 1.35),
+          ),
+          if (weeklyIfReceived > 0) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Quando entrar o que está a receber: +${fmt.format(weeklyIfReceived)} por semana',
+              style: TextStyle(color: AppColors.accent.withOpacity(0.9), fontSize: 11),
+            ),
+          ],
           if (pendingFixed > 0) ...[
             const SizedBox(height: 8),
             Container(

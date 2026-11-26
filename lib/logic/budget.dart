@@ -37,18 +37,30 @@ class BudgetSnapshot {
     required this.weeksLeft,
   });
 
-  /// Money still free this month after everything already spent or committed.
+  /// Projection for the month: counts receivables as if they all arrive (used by Planejamento).
   double get available => monthIncome + receivablesDue - monthExpenses - pendingFixed;
 
-  /// What can still be spent this week: the month's remaining money as it stood at the start of
-  /// the week, split evenly over the weeks left (including this one), minus this week's spending.
-  double get weeklyBudget => roundCents((available + weekSpent) / weeksLeft - weekSpent);
+  /// Money that is really free: only what already came in, minus everything spent and every
+  /// fixed bill still to pay. Receivables only count once they are marked as received, so a
+  /// late payment can never turn money you "could spend" into a bill you cannot pay.
+  double get safeAvailable => monthIncome - monthExpenses - pendingFixed;
+
+  /// What can still be spent this week without touching any bill: the safe money as it stood at
+  /// the start of the week, split evenly over the calendar weeks left (this one included), minus
+  /// what was already spent this week.
+  double get weeklyBudget => roundCents((safeAvailable + weekSpent) / weeksLeft - weekSpent);
+
+  /// How much more per week the receivables of this month would free once they arrive.
+  double get weeklyIfReceived => roundCents(receivablesDue / weeksLeft);
 }
 
-/// Inclusive count of days from [now] to the end of its month, in started weeks (minimum 1).
+/// Calendar weeks (Monday..Sunday) still touching this month, counting the current one.
+/// Sunday the 25th of a 31-day month → 2 (this Sunday + the week of 26..31), never 1, so the
+/// rest of the month is not released in a single day.
 int weeksLeftInMonth(DateTime now) {
   final daysLeft = daysInMonth(now.year, now.month) - now.day + 1;
-  return ((daysLeft + 6) ~/ 7).clamp(1, 5);
+  final daysBeforeTodayInWeek = now.weekday - DateTime.monday; // 0 on Monday .. 6 on Sunday
+  return ((daysLeft + daysBeforeTodayInWeek + 6) ~/ 7).clamp(1, 6);
 }
 
 BudgetSnapshot computeBudget({
