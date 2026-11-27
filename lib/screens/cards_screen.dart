@@ -29,7 +29,7 @@ class CardsScreen extends ConsumerWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Cartões', style: TextStyle(color: AppColors.textPrimary, fontSize: 22, fontWeight: FontWeight.w700)),
+                  Text('Cartões', style: AppText.title()),
                   GestureDetector(
                     onTap: () => _showAddCardSheet(context, ref),
                     child: Container(

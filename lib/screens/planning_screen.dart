@@ -98,7 +98,7 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                 children: [
                   const Icon(Icons.calendar_month_rounded, color: AppColors.primary, size: 22),
                   const SizedBox(width: 10),
-                  const Text('Planejamento', style: TextStyle(color: AppColors.textPrimary, fontSize: 20, fontWeight: FontWeight.w700)),
+                  Text('Planejamento', style: AppText.title()),
                 ],
               ),
             ),
@@ -482,9 +482,14 @@ class _SummaryChip extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label, style: TextStyle(color: color.withOpacity(0.7), fontSize: 10, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 2),
-            Text(value, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w700)),
+            Text(label.toUpperCase(), style: AppText.label(color: color.withOpacity(0.8), size: 9.5)),
+            const SizedBox(height: 3),
+            // Money never wraps mid-number: shrink to fit the narrow chip instead.
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(value, maxLines: 1, style: AppText.figure(size: 13, color: color)),
+            ),
           ],
         ),
       ),

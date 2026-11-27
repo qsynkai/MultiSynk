@@ -28,9 +28,9 @@ private class Payment(
 private class PaymentsFactory(private val context: Context) : RemoteViewsService.RemoteViewsFactory {
     private var items: List<Payment> = emptyList()
 
-    private val red = Color.parseColor("#FFF87171")
-    private val yellow = Color.parseColor("#FFFACC15")
-    private val muted = Color.parseColor("#99FFFFFF")
+    private val red = Color.parseColor("#FFF0716A")
+    private val yellow = Color.parseColor("#FFF0B44C")
+    private val muted = Color.parseColor("#FF63727A")
 
     override fun onCreate() {}
     override fun onDestroy() { items = emptyList() }

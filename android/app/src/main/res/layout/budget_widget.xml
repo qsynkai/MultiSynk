@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- MultiSynk widget v3: same data and IDs as before; design mirrors lib/theme/app_theme.dart. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
@@ -18,20 +19,20 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="MultiSynk"
-            android:textColor="#FFA78BFA"
-            android:textSize="13sp"
-            android:textStyle="bold"
-            android:letterSpacing="0.05" />
+            android:textColor="#FFB4A9FF"
+            android:textSize="12sp"
+            android:fontFamily="sans-serif-medium"
+            android:letterSpacing="0.04" />
         <TextView
             android:id="@+id/widget_date"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="—"
-            android:textColor="#88FFFFFF"
+            android:textColor="#FF9BA8AE"
             android:textSize="11sp" />
     </LinearLayout>
 
-    <!-- Hero: posso gastar + saldo do mês -->
+    <!-- Hero: posso gastar + medidor do mês -->
     <LinearLayout
         android:id="@+id/widget_hero"
         android:layout_width="match_parent"
@@ -39,142 +40,10 @@
         android:orientation="vertical"
         android:background="@drawable/widget_hero_bg"
         android:layout_marginTop="8dp"
-        android:paddingStart="14dp"
-        android:paddingEnd="14dp"
-        android:paddingTop="8dp"
-        android:paddingBottom="8dp">
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="POSSO GASTAR ESTA SEMANA"
-            android:textColor="#CCFFFFFF"
-            android:textSize="10sp"
-            android:textStyle="bold"
-            android:letterSpacing="0.12" />
-        <TextView
-            android:id="@+id/widget_budget"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="R$ 0,00"
-            android:textColor="#FFFFFF"
-            android:textSize="32sp"
-            android:textStyle="bold"
-            android:maxLines="1" />
-        <TextView
-            android:id="@+id/widget_available"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:textColor="#DDFFFFFF"
-            android:textSize="11sp"
-            android:maxLines="1" />
-        <TextView
-            android:id="@+id/widget_fixed"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:textColor="#AAFFFFFF"
-            android:textSize="10sp"
-            android:maxLines="1"
-            android:visibility="gone" />
-    </LinearLayout>
-
-    <!-- Stats row -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:background="@drawable/widget_stats_bg"
-        android:layout_marginTop="6dp"
-        android:paddingTop="6dp"
-        android:paddingBottom="6dp">
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical"
-            android:gravity="center">
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="A RECEBER"
-                android:textColor="#77FFFFFF"
-                android:textSize="9sp"
-                android:textStyle="bold" />
-            <TextView
-                android:id="@+id/widget_receivables"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="R$ 0,00"
-                android:textColor="#34D399"
-                android:textSize="13sp"
-                android:textStyle="bold"
-                android:maxLines="1" />
-        </LinearLayout>
-        <FrameLayout
-            android:layout_width="1dp"
-            android:layout_height="28dp"
-            android:layout_gravity="center_vertical"
-            android:background="#33FFFFFF" />
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical"
-            android:gravity="center">
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="GASTOS MÊS"
-                android:textColor="#77FFFFFF"
-                android:textSize="9sp"
-                android:textStyle="bold" />
-            <TextView
-                android:id="@+id/widget_expenses"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="R$ 0,00"
-                android:textColor="#F87171"
-                android:textSize="13sp"
-                android:textStyle="bold"
-                android:maxLines="1" />
-        </LinearLayout>
-        <FrameLayout
-            android:layout_width="1dp"
-            android:layout_height="28dp"
-            android:layout_gravity="center_vertical"
-            android:background="#33FFFFFF" />
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical"
-            android:gravity="center">
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="FIORINO HOJE"
-                android:textColor="#77FFFFFF"
-                android:textSize="9sp"
-                android:textStyle="bold" />
-            <TextView
-                android:id="@+id/widget_fiorino"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="—"
-                android:textColor="#22D3EE"
-                android:textSize="13sp"
-                android:textStyle="bold"
-                android:maxLines="1" />
-        </LinearLayout>
-    </LinearLayout>
-
-    <!-- A pagar: data exata + contagem regressiva -->
-    <LinearLayout
-        android:id="@+id/widget_bills_box"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:orientation="vertical"
-        android:layout_marginTop="8dp">
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp">
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -183,23 +52,187 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:text="POSSO GASTAR ESTA SEMANA"
+                android:textColor="#FF9BA8AE"
+                android:textSize="9.5sp"
+                android:fontFamily="sans-serif-medium"
+                android:letterSpacing="0.1" />
+            <TextView
+                android:id="@+id/widget_until"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="#FF63727A"
+                android:textSize="9.5sp" />
+        </LinearLayout>
+        <TextView
+            android:id="@+id/widget_budget"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="R$ 0,00"
+            android:textColor="#FFECF1F3"
+            android:textSize="30sp"
+            android:fontFamily="sans-serif-medium"
+            android:maxLines="1" />
+        <ProgressBar
+            android:id="@+id/widget_meter"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="8dp"
+            android:layout_marginTop="6dp"
+            android:max="100"
+            android:progress="0"
+            android:secondaryProgress="0"
+            android:progressDrawable="@drawable/widget_meter" />
+        <TextView
+            android:id="@+id/widget_available"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="5dp"
+            android:textColor="#FF9BA8AE"
+            android:textSize="10.5sp"
+            android:maxLines="1" />
+        <TextView
+            android:id="@+id/widget_fixed"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="#FFF0B44C"
+            android:textSize="10sp"
+            android:maxLines="1"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <!-- Stats -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginTop="6dp">
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:background="@drawable/widget_stats_bg"
+            android:paddingStart="10dp"
+            android:paddingEnd="8dp"
+            android:paddingTop="7dp"
+            android:paddingBottom="7dp">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="A RECEBER"
+                android:textColor="#FF63727A"
+                android:textSize="9sp"
+                android:fontFamily="sans-serif-medium"
+                android:letterSpacing="0.08" />
+            <TextView
+                android:id="@+id/widget_receivables"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="R$ 0,00"
+                android:textColor="#FF52C6DB"
+                android:textSize="13sp"
+                android:fontFamily="sans-serif-medium"
+                android:maxLines="1" />
+        </LinearLayout>
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="6dp"
+            android:orientation="vertical"
+            android:background="@drawable/widget_stats_bg"
+            android:paddingStart="10dp"
+            android:paddingEnd="8dp"
+            android:paddingTop="7dp"
+            android:paddingBottom="7dp">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="GASTO MÊS"
+                android:textColor="#FF63727A"
+                android:textSize="9sp"
+                android:fontFamily="sans-serif-medium"
+                android:letterSpacing="0.08" />
+            <TextView
+                android:id="@+id/widget_expenses"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="R$ 0,00"
+                android:textColor="#FFC77D74"
+                android:textSize="13sp"
+                android:fontFamily="sans-serif-medium"
+                android:maxLines="1" />
+        </LinearLayout>
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="6dp"
+            android:orientation="vertical"
+            android:background="@drawable/widget_stats_bg"
+            android:paddingStart="10dp"
+            android:paddingEnd="8dp"
+            android:paddingTop="7dp"
+            android:paddingBottom="7dp">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="FIORINO HOJE"
+                android:textColor="#FF63727A"
+                android:textSize="9sp"
+                android:fontFamily="sans-serif-medium"
+                android:letterSpacing="0.08" />
+            <TextView
+                android:id="@+id/widget_fiorino"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="—"
+                android:textColor="#FFECF1F3"
+                android:textSize="13sp"
+                android:fontFamily="sans-serif-medium"
+                android:maxLines="1" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- A pagar: lista rolável com data, contagem e valor -->
+    <LinearLayout
+        android:id="@+id/widget_bills_box"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:layout_marginTop="10dp">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
                 android:text="A PAGAR"
-                android:textColor="#88FFFFFF"
-                android:textSize="10sp"
-                android:textStyle="bold"
+                android:textColor="#FF9BA8AE"
+                android:textSize="9.5sp"
+                android:fontFamily="sans-serif-medium"
                 android:letterSpacing="0.1" />
             <TextView
                 android:id="@+id/widget_pay_summary"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textColor="#FFFACC15"
+                android:textColor="#FFF0B44C"
                 android:textSize="10sp"
-                android:textStyle="bold" />
+                android:fontFamily="sans-serif-medium" />
         </LinearLayout>
         <TextView
             android:id="@+id/widget_pay_empty"
-            style="@style/WidgetTask"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
             android:text="Nada a pagar nos próximos dias ✓"
+            android:textColor="#FF4CC38A"
+            android:textSize="12sp"
             android:visibility="gone" />
         <ListView
             android:id="@+id/widget_pay_list"
@@ -212,51 +245,59 @@
             android:scrollbars="vertical" />
     </LinearLayout>
 
-    <!-- Prioridades -->
+    <!-- Prioridade -->
     <LinearLayout
         android:id="@+id/widget_tasks_box"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:layout_marginTop="8dp">
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginTop="6dp">
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="PRIORIDADE"
-            android:textColor="#88FFFFFF"
-            android:textSize="10sp"
-            android:textStyle="bold"
+            android:text="PRIORIDADE  "
+            android:textColor="#FFB4A9FF"
+            android:textSize="9.5sp"
+            android:fontFamily="sans-serif-medium"
             android:letterSpacing="0.1" />
         <TextView
             android:id="@+id/widget_task_1"
-            style="@style/WidgetTask"
-            android:textColor="#FFFFFFFF" />
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:textColor="#FFECF1F3"
+            android:textSize="12sp"
+            android:maxLines="1"
+            android:ellipsize="end" />
     </LinearLayout>
 
-    <!-- Quick actions -->
+    <!-- Ações -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:layout_marginTop="6dp">
+        android:layout_marginTop="8dp">
         <TextView
             android:id="@+id/widget_btn_expense"
             style="@style/WidgetButton"
+            android:background="@drawable/widget_button_primary_bg"
+            android:textColor="#FF0D1114"
             android:text="+ Gasto" />
         <TextView
             android:id="@+id/widget_btn_cards"
             style="@style/WidgetButton"
-            android:layout_marginStart="5dp"
+            android:layout_marginStart="6dp"
             android:text="Cartões" />
         <TextView
             android:id="@+id/widget_btn_fiorino"
             style="@style/WidgetButton"
-            android:layout_marginStart="5dp"
+            android:layout_marginStart="6dp"
             android:text="Fiorino" />
         <TextView
             android:id="@+id/widget_btn_tasks"
             style="@style/WidgetButton"
-            android:layout_marginStart="5dp"
+            android:layout_marginStart="6dp"
             android:text="Tarefas" />
     </LinearLayout>
 
@@ -265,7 +306,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="end"
-        android:layout_marginTop="3dp"
-        android:textColor="#55FFFFFF"
+        android:layout_marginTop="4dp"
+        android:textColor="#FF63727A"
         android:textSize="9sp" />
 </LinearLayout>

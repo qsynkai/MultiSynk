@@ -69,14 +69,25 @@ class BudgetWidget : AppWidgetProvider() {
                 R.id.widget_hero, "setBackgroundResource",
                 if (str("budget_negative") == "1") R.drawable.widget_hero_bg_negative else R.drawable.widget_hero_bg
             )
+            views.setTextViewText(R.id.widget_until, str("week_until"))
+            // Month meter: progress = spent + fixed to pay, secondary = + reserve, rest = free.
+            val used = str("meter_used").toIntOrNull() ?: -1
+            val reserveEnd = str("meter_reserve").toIntOrNull() ?: -1
+            if (used < 0) {
+                views.setViewVisibility(R.id.widget_meter, View.GONE)
+            } else {
+                views.setViewVisibility(R.id.widget_meter, View.VISIBLE)
+                views.setProgressBar(R.id.widget_meter, 100, used.coerceIn(0, 100), false)
+                views.setInt(R.id.widget_meter, "setSecondaryProgress", reserveEnd.coerceIn(0, 100))
+            }
             val available = str("available")
             val reserve = str("reserve")
             views.setTextViewText(
                 R.id.widget_available,
                 when {
                     available.isEmpty() -> ""
-                    reserve.isEmpty() -> "Livre no mês: $available"
-                    else -> "Livre no mês: $available · sobra garantida: $reserve"
+                    reserve.isEmpty() -> "Livre no mês $available"
+                    else -> "Livre no mês $available  ·  reserva $reserve"
                 }
             )
             val fixed = str("pending_fixed")
@@ -87,7 +98,7 @@ class BudgetWidget : AppWidgetProvider() {
             views.setTextViewText(R.id.widget_receivables, str("receivables", "R$ 0,00"))
             views.setTextViewText(R.id.widget_expenses, str("month_expenses", "R$ 0,00"))
             val fiorino = str("fiorino_today")
-            views.setTextViewText(R.id.widget_fiorino, if (fiorino.isEmpty()) "lançar ›" else fiorino)
+            views.setTextViewText(R.id.widget_fiorino, if (fiorino.isEmpty()) "Lançar ›" else fiorino)
 
             // A pagar — scrollable list fed by PaymentsWidgetService (countdown computed there).
             val serviceIntent = Intent(context, PaymentsWidgetService::class.java).apply {

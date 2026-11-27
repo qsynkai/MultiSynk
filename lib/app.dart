@@ -117,7 +117,7 @@ class _MultiSynkAppState extends ConsumerState<MultiSynkApp> with WidgetsBinding
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
           color: AppColors.surface,
-          border: Border(top: BorderSide(color: AppColors.surfaceBorder, width: 0.5)),
+          border: Border(top: BorderSide(color: AppColors.surfaceBorder, width: 1)),
         ),
         child: Padding(
           padding: EdgeInsets.only(
@@ -125,7 +125,6 @@ class _MultiSynkAppState extends ConsumerState<MultiSynkApp> with WidgetsBinding
             top: 4,
           ),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
               _NavItem(icon: Icons.home_rounded, label: 'Início', index: 0, current: _currentIndex, onTap: _onTap),
               _NavItem(icon: Icons.account_balance_wallet_rounded, label: 'Finanças', index: 1, current: _currentIndex, onTap: _onTap),
@@ -159,34 +158,45 @@ class _NavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final selected = index == current;
-    return GestureDetector(
-      onTap: () => onTap(index),
-      behavior: HitTestBehavior.opaque,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-        decoration: BoxDecoration(
-          color: selected ? AppColors.primary.withOpacity(0.12) : Colors.transparent,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              color: selected ? AppColors.primary : AppColors.textMuted,
-              size: 20,
+    return Expanded(
+      child: Semantics(
+        selected: selected,
+        button: true,
+        label: label,
+        child: InkResponse(
+          onTap: () => onTap(index),
+          radius: 32,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Selected tab: icon sits in a tinted pill — position + color + weight, never color alone.
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOut,
+                  width: selected ? 44 : 32,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: selected ? AppColors.primary.withOpacity(0.18) : Colors.transparent,
+                    borderRadius: BorderRadius.circular(AppRadius.chip),
+                  ),
+                  child: Icon(icon, size: 20, color: selected ? AppColors.primaryLight : AppColors.textMuted),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.fade,
+                  softWrap: false,
+                  style: AppText.label(
+                    size: 9.5,
+                    color: selected ? AppColors.textPrimary : AppColors.textMuted,
+                  ).copyWith(letterSpacing: 0.2, fontWeight: selected ? FontWeight.w800 : FontWeight.w600),
+                ),
+              ],
             ),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              style: TextStyle(
-                color: selected ? AppColors.primary : AppColors.textMuted,
-                fontSize: 9,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

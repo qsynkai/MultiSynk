@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/app_theme.dart';
+import '../widgets/ui.dart';
 import '../providers/finance_provider.dart';
 import '../providers/task_provider.dart';
 import '../providers/fiorino_provider.dart';
@@ -227,6 +228,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             pendingFixed: pendingFixed,
             available: budget.spendable,
             reserve: budget.reserve,
+            // Meter positions in % of the month's income (-1 hides the bar when there is no income).
+            meterUsed: budget.monthIncome > 0
+                ? (((budget.monthExpenses + budget.pendingFixed) / budget.monthIncome) * 100).round().clamp(0, 100)
+                : -1,
+            meterReserveEnd: budget.monthIncome > 0
+                ? (((budget.monthExpenses + budget.pendingFixed + budget.reserve) / budget.monthIncome) * 100).round().clamp(0, 100)
+                : -1,
+            weekUntil: 'até ${DateFormat("EEE dd/MM", 'pt_BR').format(_weekEnd(now)).replaceAll('.', '')}',
             fiorinoToday: fiorino.todayEntry?.amount,
             topTasks: topTasks,
             // The widget lists everything for the next ~2 months so no date is forgotten.
@@ -242,38 +251,37 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ));
     }
 
+    final dateLabel = DateFormat("EEEE, d 'de' MMMM", 'pt_BR').format(now);
+    final topPending = tasks.pendingTasks.take(3).toList();
+
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: CustomScrollView(
           slivers: [
+            // ── Header: greeting + date, then the three actions ──────────────────
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+                padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.xl, AppSpace.gutter, 0),
                 child: Row(
                   children: [
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          Text(_greeting(), style: AppText.title(size: 22)),
+                          const SizedBox(height: 2),
                           Text(
-                            _greeting(),
-                            style: const TextStyle(
-                              color: AppColors.textSecondary,
-                              fontSize: 14,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Image.asset(
-                            'assets/images/multisynk_logo.png',
-                            height: 28,
-                            fit: BoxFit.contain,
-                            alignment: Alignment.centerLeft,
+                            dateLabel[0].toUpperCase() + dateLabel.substring(1),
+                            style: AppText.body(size: 13, color: AppColors.textMuted),
                           ),
                         ],
                       ),
                     ),
-                    GestureDetector(
+                    HeaderIconButton(
+                      icon: Icons.auto_awesome_rounded,
+                      color: AppColors.primaryLight,
+                      tooltip: 'Análise da IA',
                       onTap: () => _showAiAnalysis(
                         context,
                         monthIncome: combinedMonthIncome,
@@ -289,323 +297,143 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         appliedFixedIds: appliedFixedIds,
                         cardTotal: cardTotal,
                       ),
-                      child: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: AppColors.primary.withOpacity(0.12),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppColors.primary.withOpacity(0.3), width: 0.5),
-                        ),
-                        child: const Icon(Icons.auto_awesome_rounded, color: AppColors.primary, size: 18),
+                    ),
+                    const SizedBox(width: AppSpace.sm),
+                    // Red cloud = something did not reach the cloud (tap for details).
+                    ValueListenableBuilder<SyncState>(
+                      valueListenable: SyncService.state,
+                      builder: (_, sync, __) => HeaderIconButton(
+                        tooltip: 'Sincronização',
+                        onTap: _handleCloudSync,
+                        icon: !SupabaseService.isSignedIn
+                            ? Icons.cloud_off_outlined
+                            : sync == SyncState.error
+                                ? Icons.cloud_sync_outlined
+                                : sync == SyncState.syncing
+                                    ? Icons.cloud_upload_outlined
+                                    : Icons.cloud_done_outlined,
+                        color: !SupabaseService.isSignedIn
+                            ? AppColors.textMuted
+                            : sync == SyncState.error
+                                ? AppColors.danger
+                                : AppColors.primaryLight,
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    GestureDetector(
-                      onTap: _handleCloudSync,
-                      child: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
-                        ),
-                        // Red cloud = something did not reach the cloud (tap for details).
-                        child: ValueListenableBuilder<SyncState>(
-                          valueListenable: SyncService.state,
-                          builder: (_, sync, __) => Icon(
-                            !SupabaseService.isSignedIn
-                                ? Icons.cloud_off_outlined
-                                : sync == SyncState.error
-                                    ? Icons.cloud_sync_outlined
-                                    : sync == SyncState.syncing
-                                        ? Icons.cloud_upload_outlined
-                                        : Icons.cloud_done_outlined,
-                            color: !SupabaseService.isSignedIn
-                                ? AppColors.textSecondary
-                                : sync == SyncState.error
-                                    ? AppColors.danger
-                                    : AppColors.primary,
-                            size: 20,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    GestureDetector(
+                    const SizedBox(width: AppSpace.sm),
+                    HeaderIconButton(
+                      icon: Icons.logout_rounded,
+                      tooltip: 'Sair',
                       onTap: () => LoginScreen.logout(context),
-                      child: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
-                        ),
-                        child: const Icon(Icons.logout_rounded, color: AppColors.textSecondary, size: 20),
-                      ),
                     ),
                   ],
                 ),
               ),
             ),
 
+            // ── Hero: what can be spent this week, and where the month's money goes ──
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-                child: _WeeklyBudgetCard(
-                  budget: combinedWeeklyBudget,
-                  weeksLeft: budget.weeksLeft,
-                  safeAvailable: budget.safeAvailable,
-                  weeklyIfReceived: budget.weeklyIfReceived,
-                  reserve: budget.reserve,
+                padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.xl, AppSpace.gutter, 0),
+                child: _SpendHero(
+                  budget: budget,
                   reservePercent: reservePercent,
-                  onChangeReserve: () => _showReserveDialog(reservePercent),
-                  income: combinedMonthIncome,
-                  expenses: combinedMonthExpenses,
-                  receivables: currentMonthReceivables,
-                  pendingFixed: pendingFixed,
-                  fmt: fmt,
-                ),
-              ),
-            ),
-
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: _QuickStatCard(
-                        label: 'A receber',
-                        value: fmt.format(currentMonthReceivables),
-                        color: AppColors.success,
-                        icon: Icons.trending_up_rounded,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _QuickStatCard(
-                        label: 'Gastos mês',
-                        value: fmt.format(combinedMonthExpenses),
-                        color: AppColors.danger,
-                        icon: Icons.trending_down_rounded,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            // Resumo visual rápido
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-                child: _FinancialPulseCard(
-                  monthIncome: combinedMonthIncome,
-                  monthExpenses: combinedMonthExpenses,
-                  pendingFixed: pendingFixed,
                   cardTotal: cardTotal,
-                  weeklyBudget: combinedWeeklyBudget,
-                  receivables: currentMonthReceivables,
+                  now: now,
                   fmt: fmt,
+                  onChangeReserve: () => _showReserveDialog(reservePercent),
                 ),
               ),
             ),
 
-            // Banner Fiorino — entrada do dia
+            // ── Próximos pagamentos (fixas + faturas) com datas exatas ─────────────
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-                child: GestureDetector(
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FiorinoScreen())),
-                  child: Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(colors: [Color(0xFF0D1F0D), Color(0xFF162616)]),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: fiorino.todayEntry != null
-                            ? AppColors.success.withOpacity(0.4)
-                            : AppColors.success.withOpacity(0.25),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 38, height: 38,
-                          decoration: BoxDecoration(
-                            color: AppColors.success.withOpacity(0.2),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Icon(
-                            fiorino.todayEntry != null ? Icons.check_circle_rounded : Icons.add_circle_outline_rounded,
-                            color: AppColors.success,
-                            size: 20,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                fiorino.todayEntry != null ? 'Fiorino — entrada registrada' : 'Fiorino — registrar entrada do dia',
-                                style: const TextStyle(color: AppColors.success, fontSize: 13, fontWeight: FontWeight.w600),
-                              ),
-                              Text(
-                                fiorino.todayEntry != null
-                                    ? NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$').format(fiorino.todayEntry!.amount)
-                                    : 'Toque para lançar e ver seus cofrinhos',
-                                style: TextStyle(color: AppColors.success.withOpacity(0.65), fontSize: 11),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Icon(Icons.arrow_forward_ios_rounded, color: AppColors.success.withOpacity(0.45), size: 13),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-
-            // Banner Ferretti Studio Beauty
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-                child: GestureDetector(
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StudioScreen())),
-                  child: Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(colors: [Color(0xFF1A0D14), Color(0xFF1F0A18)]),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: studio.hasTodayRevenue
-                            ? const Color(0xFFD4548A).withOpacity(0.45)
-                            : const Color(0xFFD4548A).withOpacity(0.25),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 38, height: 38,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFD4548A).withOpacity(0.18),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Icon(
-                            studio.hasTodayRevenue ? Icons.spa_rounded : Icons.spa_outlined,
-                            color: const Color(0xFFD4548A),
-                            size: 20,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text('Ferretti Studio Beauty', style: TextStyle(color: Color(0xFFD4548A), fontSize: 13, fontWeight: FontWeight.w600)),
-                              Text(
-                                studio.monthRevenue > 0
-                                    ? 'Pró-labore: ${fmt.format(studio.monthProlabore)} · Fat: ${fmt.format(studio.monthRevenue)}'
-                                    : 'Registrar faturamento ou gastos do estúdio',
-                                style: TextStyle(color: const Color(0xFFD4548A).withOpacity(0.65), fontSize: 11),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Icon(Icons.arrow_forward_ios_rounded, color: const Color(0xFFD4548A).withOpacity(0.45), size: 13),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-
-            // Próximos pagamentos (fixas + faturas) com datas exatas
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.md, AppSpace.gutter, 0),
                 child: _UpcomingPaymentsCard(items: upcoming, fmt: fmt),
               ),
             ),
 
+            // ── Hoje: entradas do dia (Fiorino e Studio) ─────────────────────────────
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'Prioridades de hoje',
-                      style: TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
+                padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.md, AppSpace.gutter, 0),
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: _TodayTile(
+                          icon: fiorino.todayEntry != null ? Icons.check_circle_rounded : Icons.local_shipping_rounded,
+                          title: 'Fiorino',
+                          value: fiorino.todayEntry != null ? fmt.format(fiorino.todayEntry!.amount) : 'Lançar hoje',
+                          caption: fiorino.todayEntry != null
+                              ? 'Entrada registrada'
+                              : 'Mês: ${fmt.format(fiorino.monthAvailable)} livre',
+                          done: fiorino.todayEntry != null,
+                          color: AppColors.accent,
+                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FiorinoScreen())),
+                        ),
                       ),
-                    ),
-                    if (tasks.isAnalyzing)
-                      const SizedBox(
-                        width: 16, height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
+                      const SizedBox(width: AppSpace.md),
+                      Expanded(
+                        child: _TodayTile(
+                          icon: Icons.spa_rounded,
+                          title: 'Studio',
+                          value: studio.monthRevenue > 0 ? fmt.format(studio.monthProlabore) : 'Lançar',
+                          caption: studio.monthRevenue > 0
+                              ? 'Pró-labore · fat. ${fmt.format(studio.monthRevenue)}'
+                              : 'Faturamento ou gastos',
+                          done: studio.hasTodayRevenue,
+                          color: const Color(0xFFE38BB0),
+                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StudioScreen())),
+                        ),
                       ),
-                  ],
-                ),
-              ),
-            ),
-
-            if (tasks.pendingTasks.isEmpty)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-                  child: Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
-                    ),
-                    child: const Column(
-                      children: [
-                        Icon(Icons.check_circle_outline, color: AppColors.success, size: 36),
-                        SizedBox(height: 8),
-                        Text('Nenhuma tarefa pendente', style: TextStyle(color: AppColors.textSecondary, fontSize: 14)),
-                      ],
-                    ),
+                    ],
                   ),
                 ),
-              )
-            else
-              SliverList(
-                delegate: SliverChildBuilderDelegate(
-                  (context, i) {
-                    final task = tasks.pendingTasks.take(3).toList()[i];
-                    return Padding(
-                      padding: EdgeInsets.fromLTRB(20, i == 0 ? 12 : 8, 20, 0),
-                      child: _TaskPreviewTile(task: task),
-                    );
-                  },
-                  childCount: tasks.pendingTasks.take(3).length,
-                ),
               ),
+            ),
 
-
-            // A receber — contagem regressiva
+            // ── Prioridades ──────────────────────────────────────────────────────────
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-                child: const Text(
-                  'A receber',
-                  style: TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w600),
+                padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.md, AppSpace.gutter, 0),
+                child: Panel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      PanelHeader(
+                        icon: Icons.flag_rounded,
+                        iconColor: AppColors.primaryLight,
+                        title: 'Prioridades de hoje',
+                        subtitle: topPending.isEmpty ? 'Nada pendente' : '${tasks.pendingTasks.length} pendente${tasks.pendingTasks.length > 1 ? 's' : ''}',
+                        trailing: tasks.isAnalyzing
+                            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                            : null,
+                      ),
+                      if (topPending.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: AppSpace.md),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.check_circle_outline_rounded, color: AppColors.success, size: 18),
+                              const SizedBox(width: AppSpace.sm),
+                              Text('Nenhuma tarefa pendente', style: AppText.body()),
+                            ],
+                          ),
+                        )
+                      else
+                        for (final task in topPending) _TaskPreviewTile(task: task),
+                    ],
+                  ),
                 ),
               ),
             ),
+
+            // ── A receber ────────────────────────────────────────────────────────────
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.md, AppSpace.gutter, 0),
                 child: _BillsCountdown(receivables: finance.receivables, fmt: fmt),
               ),
             ),
@@ -651,6 +479,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ),
       ),
     );
+  }
+
+  /// Last day counted in "esta semana": Sunday, or the month's last day if that comes first.
+  static DateTime _weekEnd(DateTime now) {
+    final sunday = DateTime(now.year, now.month, now.day).add(Duration(days: 7 - now.weekday));
+    final monthEnd = DateTime(now.year, now.month + 1, 0);
+    return sunday.isAfter(monthEnd) ? monthEnd : sunday;
   }
 
   String _greeting() {
@@ -701,620 +536,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         activeFixed: activeFixed,
         cardTotal: cardTotal,
       ),
-    );
-  }
-}
-
-/// "Próximos pagamentos": fixed expenses and card bills in due-date order, with the exact date,
-/// a countdown and a one-tap "paid" check.
-class _UpcomingPaymentsCard extends ConsumerWidget {
-  final List<UpcomingPayment> items;
-  final NumberFormat fmt;
-
-  const _UpcomingPaymentsCard({required this.items, required this.fmt});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final now = DateTime.now();
-    final week = items.where((p) => p.daysUntilAt(now) <= 7).toList();
-    final weekTotal = week.fold(0.0, (s, p) => s + p.amount);
-    final overdue = items.where((p) => p.isOverdueAt(now)).length;
-    final shown = items.take(6).toList();
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: overdue > 0 ? AppColors.danger.withOpacity(0.45) : AppColors.surfaceBorder,
-          width: overdue > 0 ? 1 : 0.5,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.event_note_rounded, color: AppColors.warning, size: 18),
-              const SizedBox(width: 8),
-              const Expanded(
-                child: Text('Próximos pagamentos',
-                    style: TextStyle(color: AppColors.textPrimary, fontSize: 15, fontWeight: FontWeight.w600)),
-              ),
-              GestureDetector(
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CardsScreen())),
-                child: const Text('Cartões ›', style: TextStyle(color: AppColors.primary, fontSize: 12)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            items.isEmpty
-                ? 'Nada a pagar nos próximos dias'
-                : overdue > 0
-                    ? '$overdue atrasado${overdue > 1 ? 's' : ''} · próximos 7 dias: ${fmt.format(weekTotal)}'
-                    : 'Próximos 7 dias: ${fmt.format(weekTotal)}',
-            style: TextStyle(color: overdue > 0 ? AppColors.danger : AppColors.textMuted, fontSize: 12),
-          ),
-          if (items.isNotEmpty) const SizedBox(height: 10),
-          for (final p in shown) _UpcomingRow(payment: p, now: now, fmt: fmt),
-          if (items.length > shown.length)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text('+ ${items.length - shown.length} depois',
-                  style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _UpcomingRow extends ConsumerWidget {
-  final UpcomingPayment payment;
-  final DateTime now;
-  final NumberFormat fmt;
-
-  const _UpcomingRow({required this.payment, required this.now, required this.fmt});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final days = payment.daysUntilAt(now);
-    final color = days < 0
-        ? AppColors.danger
-        : days <= 2
-            ? AppColors.danger
-            : days <= 7
-                ? AppColors.warning
-                : AppColors.textSecondary;
-    final weekday = DateFormat('EEE', 'pt_BR').format(payment.dueDate).replaceAll('.', '');
-    final isCard = payment.kind == UpcomingKind.cardBill;
-    final sub = [
-      dueLabel(days),
-      if (isCard && payment.isEstimate) 'aberta, pode subir',
-      if (payment.isStudio) 'Studio',
-    ].join(' · ');
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Row(
-        children: [
-          // Date chip: the exact day, impossible to misread.
-          Container(
-            width: 46,
-            padding: const EdgeInsets.symmetric(vertical: 5),
-            decoration: BoxDecoration(
-              color: color.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: color.withOpacity(0.35)),
-            ),
-            child: Column(
-              children: [
-                Text(DateFormat('dd').format(payment.dueDate),
-                    style: TextStyle(color: color, fontSize: 15, fontWeight: FontWeight.w700, height: 1.1)),
-                Text('${DateFormat('MMM', 'pt_BR').format(payment.dueDate).replaceAll('.', '')} · $weekday',
-                    style: TextStyle(color: color.withOpacity(0.85), fontSize: 8.5)),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(isCard ? Icons.credit_card_rounded : Icons.repeat_rounded, size: 13, color: AppColors.textMuted),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(payment.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: AppColors.textPrimary, fontSize: 13, fontWeight: FontWeight.w500)),
-                    ),
-                  ],
-                ),
-                Text(sub, style: TextStyle(color: color, fontSize: 11)),
-              ],
-            ),
-          ),
-          Text(fmt.format(payment.amount),
-              style: const TextStyle(color: AppColors.textPrimary, fontSize: 13, fontWeight: FontWeight.w600)),
-          const SizedBox(width: 6),
-          if (!(isCard && payment.isEstimate))
-            IconButton(
-              tooltip: 'Marcar como pago',
-              visualDensity: VisualDensity.compact,
-              icon: const Icon(Icons.radio_button_unchecked_rounded, color: AppColors.textMuted, size: 20),
-              onPressed: () {
-                if (isCard) {
-                  ref.read(paymentCardProvider.notifier)
-                      .markBillPaid(payment.refId, payment.year, payment.month, amount: payment.amount);
-                } else {
-                  ref.read(fixedExpenseProvider.notifier).markPaid(payment.refId, payment.year, payment.month);
-                }
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                  content: Text('${payment.title} marcado como pago'),
-                  action: SnackBarAction(
-                    label: 'Desfazer',
-                    onPressed: () {
-                      if (isCard) {
-                        ref.read(paymentCardProvider.notifier).unmarkBillPaid(payment.refId, payment.year, payment.month);
-                      } else {
-                        ref.read(fixedExpenseProvider.notifier).unmarkPaid(payment.refId, payment.year, payment.month);
-                      }
-                    },
-                  ),
-                ));
-              },
-            )
-          else
-            const SizedBox(width: 40),
-        ],
-      ),
-    );
-  }
-}
-
-class _WeeklyBudgetCard extends StatelessWidget {
-  final double budget;
-  final double reserve;
-  final double reservePercent;
-  final VoidCallback onChangeReserve;
-  final int weeksLeft;
-  final double safeAvailable;
-  final double weeklyIfReceived;
-  final double income;
-  final double expenses;
-  final double receivables;
-  final double pendingFixed;
-  final NumberFormat fmt;
-
-  const _WeeklyBudgetCard({
-    required this.budget,
-    required this.reserve,
-    required this.reservePercent,
-    required this.onChangeReserve,
-    required this.weeksLeft,
-    required this.safeAvailable,
-    required this.weeklyIfReceived,
-    required this.income,
-    required this.expenses,
-    required this.receivables,
-    required this.pendingFixed,
-    required this.fmt,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final isPositive = budget >= 0;
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: isPositive
-              ? [const Color(0xFF1A1A35), const Color(0xFF2D1B69)]
-              : [const Color(0xFF2D1515), const Color(0xFF1A0808)],
-        ),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: isPositive ? AppColors.primary.withOpacity(0.3) : AppColors.danger.withOpacity(0.3),
-          width: 0.5,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.calendar_today_rounded, color: Colors.white.withOpacity(0.7), size: 12),
-                    const SizedBox(width: 4),
-                    Text(
-                      'ESTA SEMANA',
-                      style: TextStyle(color: Colors.white.withOpacity(0.7), fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.5),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'Posso gastar',
-            style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 14),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            fmt.format(budget.abs()),
-            style: TextStyle(
-              color: isPositive ? Colors.white : AppColors.danger,
-              fontSize: 36,
-              fontWeight: FontWeight.w700,
-              height: 1.1,
-            ),
-          ),
-          if (!isPositive)
-            Text(
-              'Passou do seguro em ${fmt.format(budget.abs())} — evite gastos até entrar dinheiro',
-              style: TextStyle(color: AppColors.danger.withOpacity(0.9), fontSize: 12),
-            ),
-          const SizedBox(height: 6),
-          // How the number is made: nothing depends on money that has not arrived,
-          // and the reserve is always left over.
-          Text(
-            'Livre ${fmt.format(safeAvailable)} − reserva ${fmt.format(reserve)} ÷ $weeksLeft semana${weeksLeft > 1 ? 's' : ''} (até domingo). '
-            'Já desconta gastos, fixas a pagar e cartão; só conta dinheiro que já entrou.',
-            style: TextStyle(color: Colors.white.withOpacity(0.55), fontSize: 11, height: 1.35),
-          ),
-          const SizedBox(height: 6),
-          GestureDetector(
-            onTap: onChangeReserve,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: AppColors.success.withOpacity(0.12),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AppColors.success.withOpacity(0.3), width: 0.5),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.savings_rounded, color: AppColors.success, size: 14),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      reservePercent > 0
-                          ? 'Sobra garantida no fim do mês: ${fmt.format(reserve)} (${(reservePercent * 100).round()}% da renda)'
-                          : 'Sem reserva — toque para guardar uma parte da renda',
-                      style: const TextStyle(color: AppColors.success, fontSize: 11, fontWeight: FontWeight.w500),
-                    ),
-                  ),
-                  Icon(Icons.tune_rounded, color: AppColors.success.withOpacity(0.7), size: 14),
-                ],
-              ),
-            ),
-          ),
-          if (weeklyIfReceived > 0) ...[
-            const SizedBox(height: 4),
-            Text(
-              'Quando entrar o que está a receber: +${fmt.format(weeklyIfReceived)} por semana',
-              style: TextStyle(color: AppColors.accent.withOpacity(0.9), fontSize: 11),
-            ),
-          ],
-          if (pendingFixed > 0) ...[
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: AppColors.warning.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AppColors.warning.withOpacity(0.25), width: 0.5),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.warning_amber_rounded, color: AppColors.warning, size: 13),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      '${fmt.format(pendingFixed)} em fixas pendentes já deduzidas',
-                      style: TextStyle(color: AppColors.warning.withOpacity(0.9), fontSize: 11),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.07),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: _BudgetStat(
-                    label: 'Receita mês',
-                    value: fmt.format(income),
-                    color: AppColors.success,
-                    icon: Icons.account_balance_wallet_rounded,
-                  ),
-                ),
-                Container(width: 0.5, height: 32, color: Colors.white.withOpacity(0.15)),
-                Expanded(
-                  child: _BudgetStat(
-                    label: 'A receber',
-                    value: fmt.format(receivables),
-                    color: AppColors.accent,
-                    icon: Icons.schedule_rounded,
-                  ),
-                ),
-                Container(width: 0.5, height: 32, color: Colors.white.withOpacity(0.15)),
-                Expanded(
-                  child: _BudgetStat(
-                    label: 'Gastos',
-                    value: fmt.format(expenses),
-                    color: AppColors.danger,
-                    icon: Icons.remove_circle_outline_rounded,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _BudgetStat extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color color;
-  final IconData icon;
-
-  const _BudgetStat({required this.label, required this.value, required this.color, required this.icon});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Icon(icon, color: color, size: 16),
-        const SizedBox(height: 4),
-        Text(label, style: TextStyle(color: Colors.white.withOpacity(0.55), fontSize: 10)),
-        const SizedBox(height: 2),
-        Text(value, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
-      ],
-    );
-  }
-}
-
-class _QuickStatCard extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color color;
-  final IconData icon;
-
-  const _QuickStatCard({required this.label, required this.value, required this.color, required this.icon});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 36, height: 36,
-            decoration: BoxDecoration(
-              color: color.withOpacity(0.15),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, color: color, size: 20),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label, style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
-                Text(value, style: const TextStyle(color: AppColors.textPrimary, fontSize: 13, fontWeight: FontWeight.w600)),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TaskPreviewTile extends StatelessWidget {
-  final Task task;
-
-  const _TaskPreviewTile({required this.task});
-
-  @override
-  Widget build(BuildContext context) {
-    final priorityColor = switch (task.effectivePriority) {
-      TaskPriority.urgent => AppColors.danger,
-      TaskPriority.high => AppColors.warning,
-      TaskPriority.medium => AppColors.primary,
-      _ => AppColors.textMuted,
-    };
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 4, height: 40,
-            decoration: BoxDecoration(
-              color: priorityColor,
-              borderRadius: BorderRadius.circular(4),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(task.title, style: const TextStyle(color: AppColors.textPrimary, fontSize: 14, fontWeight: FontWeight.w500)),
-                if (task.aiReason != null)
-                  Text(task.aiReason!, style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
-              ],
-            ),
-          ),
-          if (task.effectivePriority == TaskPriority.urgent)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: AppColors.danger.withOpacity(0.15),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: const Text('Urgente', style: TextStyle(color: AppColors.danger, fontSize: 11, fontWeight: FontWeight.w600)),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _BillsCountdown extends StatelessWidget {
-  final List<Receivable> receivables;
-  final NumberFormat fmt;
-
-  const _BillsCountdown({required this.receivables, required this.fmt});
-
-  @override
-  Widget build(BuildContext context) {
-    // Show pending receivables (bills to pay) sorted by due date
-    final bills = receivables
-        .where((r) => r.status != ReceivableStatus.received)
-        .toList()
-      ..sort((a, b) => a.expectedDate.compareTo(b.expectedDate));
-
-    if (bills.isEmpty) {
-      return Container(
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
-        ),
-        child: const Row(
-          children: [
-            Icon(Icons.check_circle_outline_rounded, color: AppColors.success, size: 20),
-            SizedBox(width: 10),
-            Text('Nenhuma conta pendente', style: TextStyle(color: AppColors.textSecondary, fontSize: 14)),
-          ],
-        ),
-      );
-    }
-
-    return Column(
-      children: bills.take(4).map((bill) {
-        final today = DateTime.now();
-        final daysLeft = bill.expectedDate.difference(DateTime(today.year, today.month, today.day)).inDays;
-        final isOverdue = daysLeft < 0;
-        final isToday = daysLeft == 0;
-        final isSoon = daysLeft > 0 && daysLeft <= 3;
-
-        final Color statusColor;
-        final String daysLabel;
-        final IconData icon;
-
-        if (isOverdue) {
-          statusColor = AppColors.danger;
-          daysLabel = '${daysLeft.abs()}d atrasada';
-          icon = Icons.warning_amber_rounded;
-        } else if (isToday) {
-          statusColor = AppColors.warning;
-          daysLabel = 'Vence hoje';
-          icon = Icons.today_rounded;
-        } else if (isSoon) {
-          statusColor = AppColors.warning;
-          daysLabel = 'em $daysLeft dia${daysLeft == 1 ? '' : 's'}';
-          icon = Icons.schedule_rounded;
-        } else {
-          statusColor = AppColors.textSecondary;
-          daysLabel = 'em $daysLeft dias';
-          icon = Icons.event_rounded;
-        }
-
-        return Container(
-          margin: const EdgeInsets.only(bottom: 8),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: (isOverdue || isToday || isSoon) ? statusColor.withOpacity(0.35) : AppColors.surfaceBorder,
-              width: 0.5,
-            ),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 36, height: 36,
-                decoration: BoxDecoration(
-                  color: statusColor.withOpacity(0.12),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(icon, color: statusColor, size: 18),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(bill.description, style: const TextStyle(color: AppColors.textPrimary, fontSize: 14, fontWeight: FontWeight.w500)),
-                    Text(
-                      DateFormat('dd/MM/yyyy').format(bill.expectedDate),
-                      style: const TextStyle(color: AppColors.textMuted, fontSize: 11),
-                    ),
-                  ],
-                ),
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(fmt.format(bill.amountToReceive), style: TextStyle(color: statusColor, fontSize: 14, fontWeight: FontWeight.w700)),
-                  Container(
-                    margin: const EdgeInsets.only(top: 2),
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: statusColor.withOpacity(0.12),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(daysLabel, style: TextStyle(color: statusColor, fontSize: 10, fontWeight: FontWeight.w600)),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        );
-      }).toList(),
     );
   }
 }
@@ -1475,146 +696,146 @@ class _AiAnalysisSheetState extends State<_AiAnalysisSheet> {
   }
 }
 
-class _FinancialPulseCard extends StatelessWidget {
-  final double monthIncome;
-  final double monthExpenses;
-  final double pendingFixed;
+/// The hero: "posso gastar esta semana", the week strip, the month meter and one status line.
+/// All numbers come from [BudgetSnapshot]; this widget only presents them.
+class _SpendHero extends StatelessWidget {
+  final BudgetSnapshot budget;
+  final double reservePercent;
   final double cardTotal;
-  final double weeklyBudget;
-  final double receivables;
+  final DateTime now;
   final NumberFormat fmt;
+  final VoidCallback onChangeReserve;
 
-  const _FinancialPulseCard({
-    required this.monthIncome,
-    required this.monthExpenses,
-    required this.pendingFixed,
+  const _SpendHero({
+    required this.budget,
+    required this.reservePercent,
     required this.cardTotal,
-    required this.weeklyBudget,
-    required this.receivables,
+    required this.now,
     required this.fmt,
+    required this.onChangeReserve,
   });
 
   @override
   Widget build(BuildContext context) {
-    final totalOwed = pendingFixed + cardTotal;
-    final spent = monthExpenses;
-    final totalIncome = monthIncome + receivables;
-    final available = totalIncome - spent - pendingFixed;
-    final progress = totalIncome > 0 ? (spent / totalIncome).clamp(0.0, 1.0) : 0.0;
-    final committed = totalIncome > 0 ? ((spent + pendingFixed) / totalIncome).clamp(0.0, 1.0) : 0.0;
+    final weekly = budget.weeklyBudget;
+    final over = weekly < 0;
+    final sunday = DateTime(now.year, now.month, now.day).add(Duration(days: 7 - now.weekday));
+    final monthEnd = DateTime(now.year, now.month + 1, 0);
+    final until = sunday.isAfter(monthEnd) ? monthEnd : sunday;
+    final income = budget.monthIncome;
+    final committedShare = income > 0 ? (budget.monthExpenses + budget.pendingFixed) / income : 0.0;
 
-    final Color statusColor;
-    final IconData statusIcon;
-    final String statusText;
-
-    if (available <= 0) {
-      statusColor = AppColors.danger;
-      statusIcon = Icons.warning_rounded;
-      statusText = 'Orçamento apertado! Gastos + contas superam a renda disponível.';
-    } else if (committed > 0.8) {
-      statusColor = AppColors.warning;
-      statusIcon = Icons.info_rounded;
-      statusText = '${(committed * 100).toInt()}% da renda já comprometida. Sobram ${fmt.format(available)} livres.';
-    } else if (totalOwed > 0) {
-      statusText = 'Falta pagar ${fmt.format(totalOwed)} em contas. Sobram ${fmt.format(available)} livres.';
-      statusColor = AppColors.accent;
-      statusIcon = Icons.account_balance_wallet_rounded;
+    // One status sentence, most urgent first.
+    final Tone tone;
+    final IconData icon;
+    final String status;
+    if (income <= 0) {
+      tone = Tone.neutral;
+      icon = Icons.info_outline_rounded;
+      status = 'Lance as receitas do mês para o app calcular quanto dá para gastar.';
+    } else if (over) {
+      tone = Tone.bad;
+      icon = Icons.warning_amber_rounded;
+      status = 'Passou do seguro em ${fmt.format(weekly.abs())}. Evite gastos até entrar dinheiro.';
+    } else if (committedShare > 0.8) {
+      tone = Tone.warn;
+      icon = Icons.info_outline_rounded;
+      status = '${(committedShare * 100).round()}% da renda já está comprometida. Vá com calma.';
+    } else if (budget.pendingFixed > 0 || cardTotal > 0) {
+      tone = Tone.info;
+      icon = Icons.event_note_rounded;
+      final parts = [
+        if (budget.pendingFixed > 0) 'fixas ${fmt.format(budget.pendingFixed)}',
+        if (cardTotal > 0) 'cartões ${fmt.format(cardTotal)}',
+      ];
+      status = 'Já reservado para pagar: ${parts.join(' · ')}.';
     } else {
-      statusColor = AppColors.success;
-      statusIcon = Icons.check_circle_rounded;
-      statusText = 'Tudo em dia! ${fmt.format(available)} disponíveis este mês.';
+      tone = Tone.good;
+      icon = Icons.check_circle_outline_rounded;
+      status = 'Tudo em dia. A reserva do mês está garantida.';
     }
 
-    final now = DateTime.now();
-    final daysInMonth = DateTime(now.year, now.month + 1, 0).day;
-    final dayProgress = now.day / daysInMonth;
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: statusColor.withOpacity(0.3), width: 0.8),
-      ),
+    return Panel(
+      padding: const EdgeInsets.all(AppSpace.xl),
+      borderColor: over ? AppColors.danger.withOpacity(0.45) : AppColors.primary.withOpacity(0.28),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(statusIcon, color: statusColor, size: 20),
-              const SizedBox(width: 8),
-              const Text('Pulso financeiro', style: TextStyle(color: AppColors.textPrimary, fontSize: 14, fontWeight: FontWeight.w600)),
-              const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: statusColor.withOpacity(0.12),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  'Dia ${now.day}/$daysInMonth',
-                  style: TextStyle(color: statusColor, fontSize: 10, fontWeight: FontWeight.w600),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('POSSO GASTAR ESTA SEMANA', style: AppText.label()),
+                    const SizedBox(height: 2),
+                    Text('até ${DateFormat("EEE dd/MM", 'pt_BR').format(until).replaceAll('.', '')}',
+                        style: AppText.body(size: 12, color: AppColors.textMuted)),
+                  ],
                 ),
               ),
+              WeekStrip(now: now),
             ],
           ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              const Text('Comprometido', style: TextStyle(color: AppColors.textMuted, fontSize: 11)),
-              const Spacer(),
-              Text('${(committed * 100).toInt()}%', style: TextStyle(color: statusColor, fontSize: 11, fontWeight: FontWeight.w600)),
-            ],
+          const SizedBox(height: AppSpace.md),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              over ? '− ${fmt.format(weekly.abs())}' : fmt.format(weekly),
+              style: AppText.money(40, color: over ? AppColors.danger : AppColors.textPrimary, weight: FontWeight.w700),
+            ),
           ),
-          const SizedBox(height: 6),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final barWidth = constraints.maxWidth;
-              return Stack(
-                children: [
-                  Container(
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceLight,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                  ),
-                  FractionallySizedBox(
-                    widthFactor: committed,
-                    child: Container(
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: statusColor,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: dayProgress * barWidth,
-                    top: 0,
-                    child: Container(
-                      width: 2, height: 8,
-                      color: Colors.white.withOpacity(0.6),
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              _PulseStat(label: 'A pagar', value: fmt.format(totalOwed), color: totalOwed > 0 ? AppColors.warning : AppColors.textMuted),
-              Container(width: 0.5, height: 28, color: AppColors.surfaceBorder),
-              _PulseStat(label: 'Faturas', value: fmt.format(cardTotal), color: cardTotal > 0 ? AppColors.danger : AppColors.textMuted),
-              Container(width: 0.5, height: 28, color: AppColors.surfaceBorder),
-              _PulseStat(label: 'Livre', value: fmt.format(available.clamp(0, double.infinity)), color: available > 0 ? AppColors.success : AppColors.danger),
-            ],
-          ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpace.xs),
           Text(
-            statusText,
-            style: TextStyle(color: statusColor.withOpacity(0.85), fontSize: 12, height: 1.4),
+            budget.spendable > 0
+                ? '${fmt.format(budget.spendable)} livres até o fim do mês, já sem a reserva, '
+                    'divididos em ${budget.weeksLeft} semana${budget.weeksLeft > 1 ? 's' : ''}. Só conta dinheiro que já entrou.'
+                : 'Sem dinheiro livre no mês depois de gastos, fixas e reserva. Só conta dinheiro que já entrou.',
+            style: AppText.body(size: 12, color: AppColors.textMuted),
+          ),
+          const SizedBox(height: AppSpace.lg),
+          Text('RENDA DO MÊS  ${fmt.format(income)}', style: AppText.label(color: AppColors.textSecondary)),
+          const SizedBox(height: AppSpace.sm),
+          MonthMeter(
+            fmt: fmt,
+            segments: [
+              MeterSegment('Gasto', budget.monthExpenses, AppColors.spent),
+              MeterSegment('Fixas a pagar', budget.pendingFixed, AppColors.committed),
+              MeterSegment('Reserva', budget.reserve, AppColors.reserve),
+              MeterSegment('Livre', budget.spendable > 0 ? budget.spendable : 0, AppColors.primary),
+            ],
+          ),
+          const SizedBox(height: AppSpace.lg),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, size: 16, color: toneColor(tone)),
+              const SizedBox(width: AppSpace.sm),
+              Expanded(child: Text(status, style: AppText.body(size: 12.5, color: toneColor(tone)))),
+            ],
+          ),
+          const SizedBox(height: AppSpace.md),
+          Wrap(
+            spacing: AppSpace.sm,
+            runSpacing: AppSpace.sm,
+            children: [
+              StatusChip(
+                icon: Icons.savings_outlined,
+                tone: Tone.good,
+                label: reservePercent > 0
+                    ? 'Reserva ${(reservePercent * 100).round()}% · ${fmt.format(budget.reserve)}'
+                    : 'Sem reserva · ajustar',
+                onTap: onChangeReserve,
+              ),
+              if (budget.weeklyIfReceived > 0)
+                StatusChip(
+                  icon: Icons.schedule_rounded,
+                  tone: Tone.info,
+                  label: 'A receber: +${fmt.format(budget.weeklyIfReceived)}/semana',
+                ),
+            ],
           ),
         ],
       ),
@@ -1622,21 +843,314 @@ class _FinancialPulseCard extends StatelessWidget {
   }
 }
 
-class _PulseStat extends StatelessWidget {
-  final String label;
+/// Compact daily-entry tile (Fiorino / Studio): state in words, value, tap to open.
+class _TodayTile extends StatelessWidget {
+  final IconData icon;
+  final String title;
   final String value;
+  final String caption;
+  final bool done;
   final Color color;
+  final VoidCallback onTap;
 
-  const _PulseStat({required this.label, required this.value, required this.color});
+  const _TodayTile({
+    required this.icon,
+    required this.title,
+    required this.value,
+    required this.caption,
+    required this.done,
+    required this.color,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Expanded(
+    return Panel(
+      onTap: onTap,
+      padding: const EdgeInsets.all(14),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(color: AppColors.textMuted, fontSize: 10)),
-          const SizedBox(height: 3),
-          Text(value, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w700)),
+          Row(
+            children: [
+              Icon(icon, size: 16, color: color),
+              const SizedBox(width: 6),
+              Expanded(child: Text(title.toUpperCase(), style: AppText.label(color: color))),
+              Icon(Icons.chevron_right_rounded, size: 16, color: AppColors.textMuted),
+            ],
+          ),
+          const SizedBox(height: AppSpace.sm),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(value, style: AppText.money(18, color: done ? AppColors.textPrimary : AppColors.textSecondary)),
+          ),
+          const SizedBox(height: 2),
+          Text(caption, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppText.body(size: 11.5, color: AppColors.textMuted)),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Próximos pagamentos": fixed expenses and card bills in due-date order, with a calendar
+/// tile, a countdown and a one-tap "paid" check.
+class _UpcomingPaymentsCard extends ConsumerWidget {
+  final List<UpcomingPayment> items;
+  final NumberFormat fmt;
+
+  const _UpcomingPaymentsCard({required this.items, required this.fmt});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = DateTime.now();
+    final weekTotal = items.where((p) => p.daysUntilAt(now) <= 7).fold(0.0, (s, p) => s + p.amount);
+    final overdue = items.where((p) => p.isOverdueAt(now)).length;
+    final shown = items.take(6).toList();
+
+    return Panel(
+      borderColor: overdue > 0 ? AppColors.danger.withOpacity(0.45) : null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          PanelHeader(
+            icon: Icons.event_note_rounded,
+            iconColor: overdue > 0 ? AppColors.danger : AppColors.warning,
+            title: 'Próximos pagamentos',
+            subtitle: items.isEmpty
+                ? 'Nada a pagar nos próximos dias'
+                : overdue > 0
+                    ? '$overdue atrasado${overdue > 1 ? 's' : ''} · 7 dias: ${fmt.format(weekTotal)}'
+                    : 'Próximos 7 dias: ${fmt.format(weekTotal)}',
+            subtitleColor: overdue > 0 ? AppColors.danger : null,
+            trailing: IconButton(
+              tooltip: 'Abrir cartões',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.credit_card_rounded, size: 20, color: AppColors.primaryLight),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CardsScreen())),
+            ),
+          ),
+          if (items.isNotEmpty) const SizedBox(height: AppSpace.sm),
+          for (var i = 0; i < shown.length; i++) ...[
+            if (i > 0) const Divider(height: 1),
+            _UpcomingRow(payment: shown[i], now: now, fmt: fmt),
+          ],
+          if (items.length > shown.length)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpace.sm),
+              child: Text('+ ${items.length - shown.length} depois — veja tudo em Planejar ou no widget',
+                  style: AppText.body(size: 12, color: AppColors.textMuted)),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _UpcomingRow extends ConsumerWidget {
+  final UpcomingPayment payment;
+  final DateTime now;
+  final NumberFormat fmt;
+
+  const _UpcomingRow({required this.payment, required this.now, required this.fmt});
+
+  void _markPaid(BuildContext context, WidgetRef ref) {
+    final isCard = payment.kind == UpcomingKind.cardBill;
+    if (isCard) {
+      ref.read(paymentCardProvider.notifier).markBillPaid(payment.refId, payment.year, payment.month, amount: payment.amount);
+    } else {
+      ref.read(fixedExpenseProvider.notifier).markPaid(payment.refId, payment.year, payment.month);
+    }
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('${payment.title} marcado como pago'),
+      action: SnackBarAction(
+        label: 'Desfazer',
+        onPressed: () {
+          if (isCard) {
+            ref.read(paymentCardProvider.notifier).unmarkBillPaid(payment.refId, payment.year, payment.month);
+          } else {
+            ref.read(fixedExpenseProvider.notifier).unmarkPaid(payment.refId, payment.year, payment.month);
+          }
+        },
+      ),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final days = payment.daysUntilAt(now);
+    final tone = dueTone(days);
+    final isCard = payment.kind == UpcomingKind.cardBill;
+    final canMark = !(isCard && payment.isEstimate);
+    final sub = [
+      dueLabel(days),
+      if (isCard && payment.isEstimate) 'fatura aberta, pode subir',
+      if (isCard && !payment.isEstimate) 'fatura fechada',
+      if (payment.isStudio) 'Studio',
+    ].join(' · ');
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          DateTile(date: payment.dueDate, tone: tone),
+          const SizedBox(width: AppSpace.md),
+          // Name gets the full width; the amount sits with the countdown so narrow phones
+          // never squeeze the name down to a few letters.
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(isCard ? Icons.credit_card_rounded : Icons.repeat_rounded, size: 13, color: AppColors.textMuted),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(payment.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.body(size: 13.5, color: AppColors.textPrimary, weight: FontWeight.w600)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: AppText.body(size: 11.5, color: tone == Tone.neutral ? AppColors.textMuted : toneColor(tone))),
+                    ),
+                    const SizedBox(width: AppSpace.sm),
+                    Text(fmt.format(payment.amount), style: AppText.figure(size: 13.5)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          SizedBox(
+            width: 40,
+            child: canMark
+                ? IconButton(
+                    tooltip: 'Marcar como pago',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.radio_button_unchecked_rounded, color: AppColors.textMuted, size: 22),
+                    onPressed: () => _markPaid(context, ref),
+                  )
+                : null,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TaskPreviewTile extends StatelessWidget {
+  final Task task;
+
+  const _TaskPreviewTile({required this.task});
+
+  @override
+  Widget build(BuildContext context) {
+    final (Tone tone, String? label) = switch (task.effectivePriority) {
+      TaskPriority.urgent => (Tone.bad, 'Urgente'),
+      TaskPriority.high => (Tone.warn, 'Alta'),
+      TaskPriority.medium => (Tone.accent, null),
+      _ => (Tone.neutral, null),
+    };
+
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpace.md),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 5),
+            child: Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(color: toneColor(tone), shape: BoxShape.circle),
+            ),
+          ),
+          const SizedBox(width: AppSpace.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(task.title, style: AppText.body(size: 14, color: AppColors.textPrimary, weight: FontWeight.w600)),
+                if (task.aiReason != null)
+                  Text(task.aiReason!, style: AppText.body(size: 12, color: AppColors.textMuted)),
+              ],
+            ),
+          ),
+          if (label != null) ...[
+            const SizedBox(width: AppSpace.sm),
+            StatusChip(label: label, tone: tone),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Pending receivables, by expected date.
+class _BillsCountdown extends StatelessWidget {
+  final List<Receivable> receivables;
+  final NumberFormat fmt;
+
+  const _BillsCountdown({required this.receivables, required this.fmt});
+
+  @override
+  Widget build(BuildContext context) {
+    final pending = receivables.where((r) => r.status != ReceivableStatus.received).toList()
+      ..sort((a, b) => a.expectedDate.compareTo(b.expectedDate));
+    final total = pending.fold(0.0, (s, r) => s + r.amountToReceive);
+    final today = DateTime.now();
+    final day0 = DateTime(today.year, today.month, today.day);
+
+    return Panel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          PanelHeader(
+            icon: Icons.south_west_rounded,
+            iconColor: AppColors.accent,
+            title: 'A receber',
+            subtitle: pending.isEmpty ? 'Nada pendente' : 'Total pendente: ${fmt.format(total)}',
+          ),
+          for (final r in pending.take(4)) ...[
+            const SizedBox(height: AppSpace.sm),
+            Builder(builder: (_) {
+              final days = DateTime(r.expectedDate.year, r.expectedDate.month, r.expectedDate.day).difference(day0).inDays;
+              final tone = days < 0 ? Tone.bad : days <= 3 ? Tone.warn : Tone.neutral;
+              final label = days < 0
+                  ? 'Atrasado ${-days} dia${days == -1 ? '' : 's'}'
+                  : days == 0
+                      ? 'Previsto para hoje'
+                      : 'Em $days dia${days == 1 ? '' : 's'}';
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    DateTile(date: r.expectedDate, tone: tone),
+                    const SizedBox(width: AppSpace.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(r.description,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppText.body(size: 13.5, color: AppColors.textPrimary, weight: FontWeight.w600)),
+                          Text(label, style: AppText.body(size: 11.5, color: tone == Tone.neutral ? AppColors.textMuted : toneColor(tone))),
+                        ],
+                      ),
+                    ),
+                    Text(fmt.format(r.amountToReceive), style: AppText.figure(size: 13.5, color: AppColors.accent)),
+                  ],
+                ),
+              );
+            }),
+          ],
         ],
       ),
     );

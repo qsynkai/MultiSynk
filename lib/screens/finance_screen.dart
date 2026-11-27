@@ -50,7 +50,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> with SingleTicker
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Finanças', style: TextStyle(color: AppColors.textPrimary, fontSize: 22, fontWeight: FontWeight.w700)),
+                  Text('Finanças', style: AppText.title()),
                   GestureDetector(
                     onTap: () => _showAddSheet(context),
                     child: Container(

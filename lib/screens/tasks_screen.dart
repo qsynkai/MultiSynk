@@ -53,7 +53,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> with SingleTickerProv
                     children: [
                       Text(
                         isTasksTab ? 'Tarefas' : 'Lista de Compras',
-                        style: const TextStyle(color: AppColors.textPrimary, fontSize: 22, fontWeight: FontWeight.w700),
+                        style: AppText.title(),
                       ),
                       const SizedBox(height: 2),
                       Text(

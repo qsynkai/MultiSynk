@@ -28,12 +28,12 @@ class VehiclesScreen extends ConsumerWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Column(
+                    Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Minha Garagem', style: TextStyle(color: AppColors.textPrimary, fontSize: 22, fontWeight: FontWeight.w700)),
-                        SizedBox(height: 2),
-                        Text('Controle dos seus veículos', style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+                        Text('Minha Garagem', style: AppText.title()),
+                        const SizedBox(height: 2),
+                        const Text('Controle dos seus veículos', style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
                       ],
                     ),
                   ],

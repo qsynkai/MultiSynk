@@ -5,52 +5,54 @@
     android:layout_height="wrap_content"
     android:orientation="horizontal"
     android:gravity="center_vertical"
-    android:paddingTop="3dp"
-    android:paddingBottom="3dp">
+    android:paddingTop="4dp"
+    android:paddingBottom="4dp">
 
     <LinearLayout
         android:id="@+id/pay_chip"
-        android:layout_width="46dp"
+        android:layout_width="44dp"
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:gravity="center"
         android:background="@drawable/widget_chip_neutral"
-        android:paddingTop="2dp"
-        android:paddingBottom="2dp">
-        <TextView
-            android:id="@+id/pay_date"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:textColor="#FFFFFFFF"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+        android:paddingTop="3dp"
+        android:paddingBottom="3dp">
         <TextView
             android:id="@+id/pay_weekday"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textColor="#BBFFFFFF"
-            android:textSize="8sp" />
+            android:textColor="#FF63727A"
+            android:textSize="8sp"
+            android:fontFamily="sans-serif-medium"
+            android:textAllCaps="true" />
+        <TextView
+            android:id="@+id/pay_date"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="#FFECF1F3"
+            android:textSize="12sp"
+            android:fontFamily="sans-serif-medium" />
     </LinearLayout>
 
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
-        android:layout_marginStart="8dp"
+        android:layout_marginStart="9dp"
         android:orientation="vertical">
         <TextView
             android:id="@+id/pay_title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textColor="#EEFFFFFF"
-            android:textSize="12sp"
+            android:textColor="#FFECF1F3"
+            android:textSize="12.5sp"
             android:maxLines="1"
             android:ellipsize="end" />
         <TextView
             android:id="@+id/pay_when"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textColor="#99FFFFFF"
+            android:textColor="#FF63727A"
             android:textSize="10sp"
             android:maxLines="1" />
     </LinearLayout>
@@ -60,8 +62,8 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="6dp"
-        android:textColor="#FFFFFFFF"
-        android:textSize="12sp"
-        android:textStyle="bold"
+        android:textColor="#FFECF1F3"
+        android:textSize="12.5sp"
+        android:fontFamily="sans-serif-medium"
         android:maxLines="1" />
 </LinearLayout>
