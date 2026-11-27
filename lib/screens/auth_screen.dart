@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 import '../services/supabase_service.dart';
 import '../services/sync_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/ui.dart';
 import 'household_screen.dart';
 
 String authErrorMessage(AuthException e) {
@@ -100,23 +101,19 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: AppColors.surface,
-        title: Text(_isLogin ? 'Entrar na nuvem' : 'Criar conta'),
-      ),
+      appBar: AppBar(title: Text(_isLogin ? 'Entrar na nuvem' : 'Criar conta')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const SizedBox(height: 24),
-            const Icon(Icons.cloud_sync_rounded, size: 64, color: AppColors.primary),
+            const Center(child: IconTile(icon: Icons.cloud_sync_rounded, color: AppColors.primaryLight, size: 64)),
             const SizedBox(height: 16),
-            Text(
-              'Sincronize seus dados\nentre dispositivos',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
+            Text('Os dois celulares, os mesmos dados', textAlign: TextAlign.center, style: AppText.title(size: 22)),
+            const SizedBox(height: 6),
+            Text('Entre na nuvem para sincronizar lançamentos, cartões e contas com quem divide a casa com você.',
+                textAlign: TextAlign.center, style: AppText.body(size: 13.5, color: AppColors.textMuted)),
             const SizedBox(height: 32),
             TextField(
               controller: _emailCtrl,
@@ -132,7 +129,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             ),
             if (_error != null) ...[
               const SizedBox(height: 12),
-              Text(_error!, style: const TextStyle(color: Colors.redAccent)),
+              Text(_error!, style: const TextStyle(color: AppColors.danger)),
             ],
             if (_info != null) ...[
               const SizedBox(height: 12),

@@ -54,9 +54,15 @@ class WidgetService {
       'pay_week_total': _fmt.format(weekTotal),
       'pay_overdue': '$overdue',
     };
-    // Every upcoming payment (overdue + next ~2 months): the widget shows them in a scrollable list.
+    // The most urgent payment gets the highlight box; the agenda lists everything after it
+    // (overdue + next ~2 months) so no date is forgotten.
+    final next = payments.isEmpty ? null : payments.first;
+    data['next_title'] = next == null ? '' : (next.kind == UpcomingKind.cardBill && next.isEstimate ? '${next.title} (aberta)' : next.title);
+    data['next_amount'] = next == null ? '' : _fmt.format(next.amount);
+    data['next_due'] = next == null ? '' : _day.format(next.dueDate);
+    data['next_card'] = next?.kind == UpcomingKind.cardBill ? '1' : '0';
     data['payments_json'] = jsonEncode([
-      for (final p in payments)
+      for (final p in payments.skip(1))
         {
           't': p.title,
           'a': _fmt.format(p.amount),

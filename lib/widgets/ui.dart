@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../theme/app_theme.dart';
 
+export 'ui_layout.dart';
+
 // Shared building blocks of the MultiSynk design system.
 // Rule of thumb: only top-level groups are [Panel]s; rows inside a panel stay flat.
 

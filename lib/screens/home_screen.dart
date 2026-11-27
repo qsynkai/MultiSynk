@@ -84,7 +84,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               child: const Icon(Icons.calendar_month_rounded, color: AppColors.primary, size: 28),
             ),
             const SizedBox(height: 12),
-            Text('Novo mês chegou!', style: const TextStyle(color: AppColors.textPrimary, fontSize: 17, fontWeight: FontWeight.w700)),
+            Text('Novo mês chegou!', style: AppText.title(size: 17)),
           ],
         ),
         content: Text(
@@ -604,7 +604,7 @@ class _AiAnalysisSheetState extends State<_AiAnalysisSheet> {
     return Container(
       margin: const EdgeInsets.only(top: 60),
       decoration: const BoxDecoration(
-        color: Color(0xFF12111A),
+        color: AppColors.surface,
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       child: Column(
@@ -632,12 +632,12 @@ class _AiAnalysisSheetState extends State<_AiAnalysisSheet> {
                   child: const Icon(Icons.auto_awesome_rounded, color: AppColors.primary, size: 18),
                 ),
                 const SizedBox(width: 12),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Análise IA', style: TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w700)),
-                      Text('Resumo do seu planejamento', style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+                      Text('Análise IA', style: AppText.title(size: 17)),
+                      const Text('Resumo do seu planejamento', style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
                     ],
                   ),
                 ),

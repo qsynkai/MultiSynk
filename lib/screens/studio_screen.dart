@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 import '../theme/app_theme.dart';
+import '../widgets/ui.dart';
+import '../widgets/period_widgets.dart';
 import '../providers/studio_provider.dart';
 import '../providers/fixed_expense_provider.dart';
 import '../models/studio_entry.dart';
@@ -15,8 +17,7 @@ import '../providers/finance_provider.dart';
 import '../providers/payment_card_provider.dart';
 import '../widgets/payment_method_selector.dart';
 
-const _studioRose = Color(0xFFD4548A);
-const _studioBg = Color(0xFF1A0D14);
+const _studioRose = Color(0xFFE38BB0);
 
 const _expenseCategories = [
   'Produtos',
@@ -126,136 +127,147 @@ class _StudioScreenState extends ConsumerState<StudioScreen> with SingleTickerPr
       body: SafeArea(
         child: NestedScrollView(
           headerSliverBuilder: (context, innerBoxIsScrolled) => [
-            // Header
+            SliverToBoxAdapter(
+              child: ScreenHeader(
+                leading: const IconTile(icon: Icons.spa_rounded, color: _studioRose, size: 42),
+                title: 'Studio',
+                subtitle: 'Ferretti Studio Beauty',
+                action: HeaderIconButton(
+                  icon: Icons.tune_rounded,
+                  tooltip: 'Percentuais dos cofrinhos',
+                  onTap: () => _showStudioConfigSheet(context, state),
+                ),
+              ),
+            ),
+
+            // Período
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
-                child: Row(
+                padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.lg, AppSpace.gutter, 0),
+                child: Column(
                   children: [
-                    Container(
-                      width: 44, height: 44,
-                      decoration: BoxDecoration(
-                        color: _studioRose.withOpacity(0.15),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: const Icon(Icons.spa_rounded, color: _studioRose, size: 22),
+                    SegmentedChoice<String>(
+                      selected: _viewMode,
+                      onChanged: (v) => setState(() => _viewMode = v),
+                      options: const [('semana', 'Semana', Icons.view_week_rounded, _studioRose), ('mes', 'Mês', Icons.calendar_month_rounded, _studioRose)],
                     ),
-                    const SizedBox(width: 12),
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Ferretti Studio Beauty', style: TextStyle(color: AppColors.textPrimary, fontSize: 18, fontWeight: FontWeight.w700)),
-                          Text('Dashboard do estúdio', style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
-                        ],
-                      ),
-                    ),
-                    GestureDetector(
-                      onTap: () => _showStudioConfigSheet(context, state),
-                      child: Container(
-                        width: 40, height: 40,
-                        decoration: BoxDecoration(
-                          color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
-                        ),
-                        child: const Icon(Icons.tune_rounded, color: AppColors.textSecondary, size: 18),
-                      ),
-                    ),
+                    const SizedBox(height: AppSpace.sm),
+                    isSemana
+                        ? PeriodNavigator(label: _weekLabel, onPrev: _prevWeek, onNext: _isCurrentWeek ? null : _nextWeek)
+                        : PeriodNavigator(
+                            label: monthTitle(_selectedMonth),
+                            onPrev: _prevMonth,
+                            onNext: _isCurrentMonth ? null : _nextMonth,
+                          ),
                   ],
                 ),
               ),
             ),
 
-            // Toggle Semana / Mês
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                child: _ViewToggle(
-                  selected: _viewMode,
-                  onChanged: (v) => setState(() => _viewMode = v),
-                  color: _studioRose,
-                ),
-              ),
-            ),
-
-            // Navegador semana ou mês
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-                child: isSemana
-                    ? _WeekNavigator(
-                        label: _weekLabel,
-                        onPrev: _prevWeek,
-                        onNext: _isCurrentWeek ? null : _nextWeek,
-                        color: _studioRose,
-                      )
-                    : Row(
-                        children: [
-                          GestureDetector(
-                            onTap: _prevMonth,
-                            child: Container(
-                              width: 34, height: 34,
-                              decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(8), border: Border.all(color: AppColors.surfaceBorder, width: 0.5)),
-                              child: const Icon(Icons.chevron_left_rounded, color: AppColors.textSecondary, size: 20),
-                            ),
-                          ),
-                          Expanded(
-                            child: Center(
-                              child: Text(
-                                DateFormat('MMMM yyyy', 'pt_BR').format(_selectedMonth).toUpperCase(),
-                                style: const TextStyle(color: AppColors.textPrimary, fontSize: 13, fontWeight: FontWeight.w700, letterSpacing: 0.6),
-                              ),
-                            ),
-                          ),
-                          GestureDetector(
-                            onTap: _isCurrentMonth ? null : _nextMonth,
-                            child: Container(
-                              width: 34, height: 34,
-                              decoration: BoxDecoration(
-                                color: _isCurrentMonth ? AppColors.surface.withOpacity(0.4) : AppColors.surface,
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
-                              ),
-                              child: Icon(Icons.chevron_right_rounded, color: _isCurrentMonth ? AppColors.textMuted : AppColors.textSecondary, size: 20),
-                            ),
-                          ),
-                        ],
-                      ),
-              ),
-            ),
-
-            // Banner de domingo
             if (isSemana && _isCurrentWeek && _isSunday)
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-                  child: _SundayBanner(
-                    safety: mSafety,
-                    maintenance: mSavings,
-                    fuel: mProlabore,
-                    available: mProlabore,
+                  padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.md, AppSpace.gutter, 0),
+                  child: DepositBanner(
                     fmt: fmt,
                     color: _studioRose,
-                    labels: const ['Segurança', 'Poupança', 'Pró-labore'],
+                    total: mSafety + mSavings,
+                    items: [
+                      ('Caixa de segurança', mSafety, AppColors.success),
+                      ('Poupança', mSavings, AppColors.accent),
+                    ],
                   ),
                 ),
               ),
 
-            // Cards de resumo
+            // Hero: pró-labore + como o faturamento se divide
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-                child: _SummaryCards(revenue: mRevenue, expenses: mExpenses, profit: mProfit, month: _selectedMonth, fmt: fmt),
+                padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.md, AppSpace.gutter, 0),
+                child: Panel(
+                  padding: const EdgeInsets.all(AppSpace.xl),
+                  borderColor: _studioRose.withOpacity(0.35),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(isSemana ? 'PRÓ-LABORE DA SEMANA' : 'PRÓ-LABORE DO MÊS', style: AppText.label(color: _studioRose)),
+                      const SizedBox(height: 4),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(fmt.format(mProlabore), style: AppText.money(34, weight: FontWeight.w700)),
+                      ),
+                      const SizedBox(height: 4),
+                      Text('${(state.config.availablePercent * 100).round()}% do faturamento menos os gastos do estúdio. Entra na renda da casa.',
+                          style: AppText.body(size: 12, color: AppColors.textMuted)),
+                      const SizedBox(height: AppSpace.lg),
+                      Row(
+                        children: [
+                          Expanded(child: Padding(padding: const EdgeInsets.only(right: 8), child: StatTile(label: 'Faturado', value: fmt.format(mRevenue), color: AppColors.success))),
+                          Expanded(child: Padding(padding: const EdgeInsets.only(right: 8), child: StatTile(label: 'Gastos', value: fmt.format(mExpenses)))),
+                          Expanded(
+                            child: StatTile(
+                              label: 'Lucro',
+                              value: '${mProfit < 0 ? '−' : ''}${fmt.format(mProfit.abs())}',
+                              color: mProfit < 0 ? AppColors.danger : AppColors.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpace.lg),
+                      MonthMeter(
+                        fmt: fmt,
+                        segments: [
+                          MeterSegment('Segurança', mSafety, AppColors.success),
+                          MeterSegment('Poupança', mSavings, AppColors.accent),
+                          MeterSegment('Gastos', mExpenses.clamp(0.0, (mRevenue - mSafety - mSavings).clamp(0.0, double.infinity)), AppColors.spent),
+                          MeterSegment('Pró-labore', mProlabore, _studioRose),
+                        ],
+                      ),
+                      if (_isCurrentMonth) ...[
+                        const SizedBox(height: AppSpace.lg),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: ElevatedButton.icon(
+                                onPressed: () => _showAddEntry(context, 'revenue'),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: _studioRose,
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
+                                ),
+                                icon: const Icon(Icons.add_rounded, size: 18),
+                                label: const FittedBox(fit: BoxFit.scaleDown, child: Text('Faturamento', maxLines: 1)),
+                              ),
+                            ),
+                            const SizedBox(width: AppSpace.sm),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: () => _showAddEntry(context, 'expense'),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: AppColors.textPrimary,
+                                  side: const BorderSide(color: AppColors.surfaceBorder),
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.control)),
+                                ),
+                                icon: const Icon(Icons.remove_rounded, size: 18),
+                                label: const FittedBox(fit: BoxFit.scaleDown, child: Text('Gasto', maxLines: 1)),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
               ),
             ),
 
-            // Alert de fixas + insight mensal (só no modo Mês)
+            // Fixas + comparação (modo mês)
             if (!isSemana) ...[
               if (totalStudioFixed > 0)
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+                    padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.md, AppSpace.gutter, 0),
                     child: _StudioFixedAlert(
                       revenue: mRevenue,
                       totalFixed: totalStudioFixed,
@@ -268,7 +280,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> with SingleTickerPr
               if (prevRevenue > 0 || prevProfit != 0)
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+                    padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.md, AppSpace.gutter, 0),
                     child: _MonthInsightCard(
                       currentRevenue: mRevenue,
                       prevRevenue: prevRevenue,
@@ -281,131 +293,13 @@ class _StudioScreenState extends ConsumerState<StudioScreen> with SingleTickerPr
                 ),
             ],
 
-            // Cofrinhos
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(isSemana ? 'Cofrinhos da semana' : 'Cofrinhos do mês', style: const TextStyle(color: AppColors.textSecondary, fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 0.4)),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(child: _StudioCofrinhoCard(
-                          icon: Icons.shield_rounded,
-                          label: 'Caixa de\nSegurança',
-                          value: fmt.format(mSafety),
-                          percent: (state.config.safetyPercent * 100).round(),
-                          color: const Color(0xFF4CAF50),
-                        )),
-                        const SizedBox(width: 8),
-                        Expanded(child: _StudioCofrinhoCard(
-                          icon: Icons.savings_rounded,
-                          label: 'Guardar /\nPoupança',
-                          value: fmt.format(mSavings),
-                          percent: (state.config.savingsPercent * 100).round(),
-                          color: const Color(0xFF9C27B0),
-                        )),
-                        const SizedBox(width: 8),
-                        Expanded(child: _StudioCofrinhoCard(
-                          icon: Icons.account_balance_wallet_rounded,
-                          label: 'Pró-labore',
-                          value: fmt.format(mProlabore),
-                          percent: (state.config.availablePercent * 100).round(),
-                          color: _studioRose,
-                        )),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            // Botões de ação (só no mês atual)
-            if (_isCurrentMonth)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () => _showAddEntry(context, 'revenue'),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(vertical: 13),
-                            decoration: BoxDecoration(
-                              color: _studioRose.withOpacity(0.15),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: _studioRose.withOpacity(0.35)),
-                            ),
-                            child: const Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(Icons.add_rounded, color: _studioRose, size: 18),
-                                SizedBox(width: 6),
-                                Text('Faturamento', style: TextStyle(color: _studioRose, fontSize: 13, fontWeight: FontWeight.w600)),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () => _showAddEntry(context, 'expense'),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(vertical: 13),
-                            decoration: BoxDecoration(
-                              color: AppColors.danger.withOpacity(0.1),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: AppColors.danger.withOpacity(0.3)),
-                            ),
-                            child: const Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(Icons.remove_rounded, color: AppColors.danger, size: 18),
-                                SizedBox(width: 6),
-                                Text('Gasto', style: TextStyle(color: AppColors.danger, fontSize: 13, fontWeight: FontWeight.w600)),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-            // Tabs
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
-                  ),
-                  child: TabBar(
-                    controller: _tab,
-                    indicator: BoxDecoration(
-                      color: _studioRose.withOpacity(0.15),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    indicatorSize: TabBarIndicatorSize.tab,
-                    dividerColor: Colors.transparent,
-                    labelColor: _studioRose,
-                    unselectedLabelColor: AppColors.textMuted,
-                    labelStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-                    tabs: const [
-                      Tab(text: 'Todos'),
-                      Tab(text: 'Faturamento'),
-                      Tab(text: 'Gastos'),
-                      Tab(text: 'Fixas'),
-                      Tab(text: 'Histórico'),
-                    ],
-                  ),
+                padding: const EdgeInsets.only(top: AppSpace.lg, bottom: AppSpace.xs),
+                child: SegmentedTabs(
+                  controller: _tab,
+                  scrollable: true,
+                  labels: const ['Todos', 'Faturamento', 'Gastos', 'Fixas', 'Histórico'],
                 ),
               ),
             ),
@@ -433,7 +327,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> with SingleTickerPr
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) {
           final available = (1.0 - safety - savings).clamp(0.0, 1.0);
@@ -451,14 +345,14 @@ class _StudioScreenState extends ConsumerState<StudioScreen> with SingleTickerPr
                       child: const Icon(Icons.tune_rounded, color: _studioRose, size: 18),
                     ),
                     const SizedBox(width: 10),
-                    const Text('Configurar cofrinhos', style: TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w600)),
+                    Text('Configurar cofrinhos', style: AppText.title(size: 17)),
                   ],
                 ),
                 const SizedBox(height: 20),
                 _PercentSlider(
                   label: 'Caixa de Segurança',
                   icon: Icons.shield_rounded,
-                  color: const Color(0xFF4CAF50),
+                  color: AppColors.success,
                   value: safety,
                   onChanged: (v) => setState(() => safety = v),
                 ),
@@ -466,7 +360,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> with SingleTickerPr
                 _PercentSlider(
                   label: 'Guardar / Poupança',
                   icon: Icons.savings_rounded,
-                  color: const Color(0xFF9C27B0),
+                  color: AppColors.accent,
                   value: savings,
                   onChanged: (v) => setState(() => savings = v),
                 ),
@@ -528,7 +422,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> with SingleTickerPr
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) {
           final amount = parseMoney(amountCtrl.text) ?? 0;
@@ -570,7 +464,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> with SingleTickerPr
                       Expanded(
                         child: Text(
                           isRevenue ? 'Faturamento do dia' : 'Registrar gasto',
-                          style: const TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w600),
+                          style: AppText.title(size: 17),
                         ),
                       ),
                       GestureDetector(
@@ -655,7 +549,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> with SingleTickerPr
                             label: 'Caixa de segurança',
                             percent: cfg.safetyPercent,
                             value: cfgSafety,
-                            color: const Color(0xFF4CAF50),
+                            color: AppColors.success,
                             fmt: cfgFmt,
                           ),
                           const SizedBox(height: 8),
@@ -663,7 +557,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> with SingleTickerPr
                             label: 'Guardar / Poupança',
                             percent: cfg.savingsPercent,
                             value: cfgSavings,
-                            color: const Color(0xFF9C27B0),
+                            color: AppColors.accent,
                             fmt: cfgFmt,
                           ),
                           const Divider(height: 16),
@@ -811,77 +705,6 @@ class _StudioScreenState extends ConsumerState<StudioScreen> with SingleTickerPr
   }
 }
 
-class _SummaryCards extends StatelessWidget {
-  final double revenue;
-  final double expenses;
-  final double profit;
-  final DateTime month;
-  final NumberFormat fmt;
-
-  const _SummaryCards({required this.revenue, required this.expenses, required this.profit, required this.month, required this.fmt});
-
-  @override
-  Widget build(BuildContext context) {
-    final profitColor = profit >= 0 ? AppColors.success : AppColors.danger;
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [_studioBg, Color(0xFF1F0A18)],
-        ),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: _studioRose.withOpacity(0.25), width: 0.5),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Lucro líquido', style: TextStyle(color: Colors.white.withOpacity(0.5), fontSize: 12)),
-          const SizedBox(height: 2),
-          Text(fmt.format(profit), style: TextStyle(color: profitColor, fontSize: 30, fontWeight: FontWeight.w700, height: 1.1)),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(child: _MiniCard(label: 'Faturamento', value: fmt.format(revenue), color: _studioRose)),
-              const SizedBox(width: 10),
-              Expanded(child: _MiniCard(label: 'Gastos', value: fmt.format(expenses), color: AppColors.danger)),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MiniCard extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color color;
-
-  const _MiniCard({required this.label, required this.value, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: color.withOpacity(0.2)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: TextStyle(color: color.withOpacity(0.7), fontSize: 11)),
-          const SizedBox(height: 2),
-          Text(value, style: TextStyle(color: color, fontSize: 14, fontWeight: FontWeight.w700)),
-        ],
-      ),
-    );
-  }
-}
-
 class _TimelineTab extends StatelessWidget {
   final List<StudioEntry> allEntries;
   final StudioConfig config;
@@ -923,7 +746,7 @@ class _TimelineTab extends StatelessWidget {
           decoration: BoxDecoration(
             color: AppColors.surface,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
+            border: Border.all(color: AppColors.surfaceBorder),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -952,7 +775,7 @@ class _TimelineTab extends StatelessWidget {
                   const SizedBox(width: 8),
                   _TimelineStat(label: 'Gastos', value: fmt.format(exp), color: AppColors.danger),
                   const SizedBox(width: 8),
-                  _TimelineStat(label: 'Pró-labore', value: fmt.format(prolabore), color: const Color(0xFF6C5CE7)),
+                  _TimelineStat(label: 'Pró-labore', value: fmt.format(prolabore), color: _studioRose),
                 ],
               ),
               const SizedBox(height: 10),
@@ -963,10 +786,10 @@ class _TimelineTab extends StatelessWidget {
                   height: 6,
                   child: rev > 0
                       ? Row(children: [
-                          Flexible(flex: (config.safetyPercent * 100).round(), child: Container(color: const Color(0xFF4CAF50))),
-                          Flexible(flex: (config.savingsPercent * 100).round(), child: Container(color: const Color(0xFF9C27B0))),
+                          Flexible(flex: (config.safetyPercent * 100).round(), child: Container(color: AppColors.success)),
+                          Flexible(flex: (config.savingsPercent * 100).round(), child: Container(color: AppColors.accent)),
                           Flexible(flex: ((exp / rev) * 100).clamp(0, 75).round(), child: Container(color: AppColors.danger.withOpacity(0.6))),
-                          Flexible(flex: ((prolabore / rev) * 100).clamp(0, 75).round(), child: Container(color: const Color(0xFF6C5CE7))),
+                          Flexible(flex: ((prolabore / rev) * 100).clamp(0, 75).round(), child: Container(color: _studioRose)),
                         ])
                       : Container(color: AppColors.surfaceLight),
                 ),
@@ -993,273 +816,6 @@ class _TimelineStat extends StatelessWidget {
         decoration: BoxDecoration(
           color: color.withOpacity(0.08),
           borderRadius: BorderRadius.circular(8),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label, style: TextStyle(color: color.withOpacity(0.7), fontSize: 9, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 2),
-            Text(value, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w700), overflow: TextOverflow.ellipsis),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _StudioCofrinhoCard extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String value;
-  final int percent;
-  final Color color;
-
-  const _StudioCofrinhoCard({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.percent,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.08),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withOpacity(0.25), width: 0.5),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, color: color, size: 14),
-              const SizedBox(width: 4),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                decoration: BoxDecoration(
-                  color: color.withOpacity(0.15),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text('$percent%', style: TextStyle(color: color, fontSize: 9, fontWeight: FontWeight.w700)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(value, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w700), overflow: TextOverflow.ellipsis),
-          const SizedBox(height: 2),
-          Text(label, style: TextStyle(color: color.withOpacity(0.65), fontSize: 9, height: 1.3)),
-        ],
-      ),
-    );
-  }
-}
-
-// ── Widgets de semana/mês ────────────────────────────────────────────────────
-
-class _ViewToggle extends StatelessWidget {
-  final String selected;
-  final ValueChanged<String> onChanged;
-  final Color color;
-
-  const _ViewToggle({required this.selected, required this.onChanged, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 38,
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
-      ),
-      child: Row(
-        children: [
-          _ToggleBtn(label: 'Semana', value: 'semana', selected: selected, onTap: () => onChanged('semana'), color: color),
-          _ToggleBtn(label: 'Mês', value: 'mes', selected: selected, onTap: () => onChanged('mes'), color: color),
-        ],
-      ),
-    );
-  }
-}
-
-class _ToggleBtn extends StatelessWidget {
-  final String label, value, selected;
-  final VoidCallback onTap;
-  final Color color;
-
-  const _ToggleBtn({required this.label, required this.value, required this.selected, required this.onTap, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    final isActive = value == selected;
-    return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          decoration: BoxDecoration(
-            color: isActive ? color.withOpacity(0.15) : Colors.transparent,
-            borderRadius: BorderRadius.circular(9),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            style: TextStyle(
-              color: isActive ? color : AppColors.textMuted,
-              fontSize: 13,
-              fontWeight: isActive ? FontWeight.w700 : FontWeight.w400,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _WeekNavigator extends StatelessWidget {
-  final String label;
-  final VoidCallback onPrev;
-  final VoidCallback? onNext;
-  final Color color;
-
-  const _WeekNavigator({required this.label, required this.onPrev, this.onNext, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        GestureDetector(
-          onTap: onPrev,
-          child: Container(
-            width: 32, height: 32,
-            decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(8), border: Border.all(color: AppColors.surfaceBorder, width: 0.5)),
-            child: const Icon(Icons.chevron_left_rounded, color: AppColors.textSecondary, size: 20),
-          ),
-        ),
-        Expanded(
-          child: Center(
-            child: Text(label, style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w700)),
-          ),
-        ),
-        GestureDetector(
-          onTap: onNext,
-          child: Container(
-            width: 32, height: 32,
-            decoration: BoxDecoration(
-              color: onNext == null ? AppColors.surface.withOpacity(0.4) : AppColors.surface,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
-            ),
-            child: Icon(Icons.chevron_right_rounded, color: onNext == null ? AppColors.textMuted : AppColors.textSecondary, size: 20),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _SundayBanner extends StatelessWidget {
-  final double safety;
-  final double maintenance;
-  final double fuel;
-  final double available;
-  final NumberFormat fmt;
-  final Color color;
-  final List<String> labels;
-
-  const _SundayBanner({
-    required this.safety,
-    required this.maintenance,
-    required this.fuel,
-    required this.available,
-    required this.fmt,
-    required this.color,
-    required this.labels,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final total = safety + maintenance;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [color.withOpacity(0.18), color.withOpacity(0.08)],
-        ),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.withOpacity(0.4), width: 1),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(color: color.withOpacity(0.2), borderRadius: BorderRadius.circular(10)),
-                child: Icon(Icons.savings_rounded, color: color, size: 18),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Fechamento semanal', style: TextStyle(color: color, fontSize: 14, fontWeight: FontWeight.w700)),
-                    Text('Hoje é domingo — hora de depositar os cofrinhos!', style: TextStyle(color: color.withOpacity(0.7), fontSize: 11)),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              _BannerChip(label: labels[0], value: fmt.format(safety), color: const Color(0xFF4CAF50)),
-              const SizedBox(width: 6),
-              _BannerChip(label: labels[1], value: fmt.format(maintenance), color: const Color(0xFF9C27B0)),
-              const SizedBox(width: 6),
-              _BannerChip(label: labels[2], value: fmt.format(fuel), color: color),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(color: color.withOpacity(0.12), borderRadius: BorderRadius.circular(10)),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('A depositar (seg. + poupança)', style: TextStyle(color: color.withOpacity(0.8), fontSize: 12)),
-                Text(fmt.format(total), style: TextStyle(color: color, fontSize: 15, fontWeight: FontWeight.w700)),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _BannerChip extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color color;
-
-  const _BannerChip({required this.label, required this.value, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-        decoration: BoxDecoration(
-          color: color.withOpacity(0.1),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: color.withOpacity(0.2)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1465,7 +1021,7 @@ class _StudioFixedTab extends ConsumerWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) {
           final cards = ref.read(paymentCardProvider).cards;
@@ -1485,7 +1041,7 @@ class _StudioFixedTab extends ConsumerWidget {
                         child: const Icon(Icons.repeat_rounded, color: _studioRose, size: 18),
                       ),
                       const SizedBox(width: 10),
-                      const Text('Nova despesa fixa — Studio', style: TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w600)),
+                      Text('Nova despesa fixa — Studio', style: AppText.title(size: 17)),
                     ],
                   ),
                   const SizedBox(height: 16),
@@ -1687,7 +1243,7 @@ class _EntryList extends ConsumerWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) => Padding(
         padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
         child: Column(
@@ -1698,7 +1254,7 @@ class _EntryList extends ConsumerWidget {
               children: [
                 Text(
                   'Editar ${entry.isRevenue ? "receita" : "despesa"}',
-                  style: const TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w600),
+                  style: AppText.title(size: 17),
                 ),
                 const Spacer(),
                 IconButton(
@@ -1755,108 +1311,86 @@ class _EntryList extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (entries.isEmpty) {
-      return const Center(
-        child: Text('Nenhum lançamento ainda', style: TextStyle(color: AppColors.textMuted, fontSize: 14)),
+      return const EmptyState(
+        icon: Icons.receipt_long_outlined,
+        title: 'Nenhum lançamento no período',
+        hint: 'Registre o faturamento do dia ou um gasto do estúdio.',
       );
     }
+    final now = DateTime.now();
+    final groups = <DateTime, List<StudioEntry>>{};
+    for (final e in entries) {
+      groups.putIfAbsent(DateTime(e.date.year, e.date.month, e.date.day), () => []).add(e);
+    }
+    final days = groups.keys.toList()..sort((a, b) => b.compareTo(a));
 
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-      itemCount: entries.length,
+      padding: const EdgeInsets.fromLTRB(AppSpace.gutter, 0, AppSpace.gutter, 32),
+      itemCount: days.length,
       itemBuilder: (_, i) {
-        final entry = entries[i];
-        final isRevenue = entry.isRevenue;
-        final color = isRevenue ? _studioRose : AppColors.danger;
+        final items = groups[days[i]]!;
+        final net = items.fold(0.0, (s, e) => s + (e.isRevenue ? e.amount : -e.amount));
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            GroupLabel(dayGroupLabel(days[i], now), trailing: '${net >= 0 ? '+' : '−'} ${fmt.format(net.abs())}'),
+            Panel(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+              child: Column(children: [
+                for (var j = 0; j < items.length; j++) ...[
+                  if (j > 0) const Divider(height: 1),
+                  _row(context, ref, items[j]),
+                ],
+              ]),
+            ),
+          ],
+        );
+      },
+    );
+  }
 
-        return Dismissible(
-          key: Key(entry.id),
-          direction: DismissDirection.endToStart,
-          confirmDismiss: (_) async {
-            return await showDialog<bool>(
+  Widget _row(BuildContext context, WidgetRef ref, StudioEntry entry) {
+    final isRevenue = entry.isRevenue;
+    return Dismissible(
+      key: Key(entry.id),
+      direction: DismissDirection.endToStart,
+      confirmDismiss: (_) async {
+        return await showDialog<bool>(
               context: context,
               builder: (ctx) => AlertDialog(
-                backgroundColor: AppColors.surface,
-                title: const Text('Excluir entrada', style: TextStyle(color: AppColors.textPrimary, fontSize: 16)),
+                title: const Text('Excluir entrada'),
                 content: Text(
-                  'Excluir "${entry.description}"?\n${entry.cardId != null ? '\nIsso também removerá o lançamento vinculado em Finanças/Cartão.' : ''}',
-                  style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                  'Excluir "${entry.description}"?${entry.cardId != null ? '\n\nIsso também remove o lançamento na fatura do cartão.' : ''}',
+                  style: AppText.body(),
                 ),
                 actions: [
                   TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
-                  ElevatedButton(
-                    onPressed: () => Navigator.pop(ctx, true),
-                    style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
-                    child: const Text('Excluir'),
-                  ),
+                  TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Excluir', style: TextStyle(color: AppColors.danger))),
                 ],
               ),
-            ) ?? false;
-          },
-          background: Container(
-            alignment: Alignment.centerRight,
-            padding: const EdgeInsets.only(right: 20),
-            margin: const EdgeInsets.only(bottom: 8),
-            decoration: BoxDecoration(
-              color: AppColors.danger.withOpacity(0.2),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Icon(Icons.delete_outline_rounded, color: AppColors.danger),
-          ),
-          onDismissed: (_) => ref.read(studioProvider.notifier).deleteEntry(entry.id),
-          child: GestureDetector(
-            onTap: () => _showEditEntry(context, ref, entry),
-            child: Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 36, height: 36,
-                    decoration: BoxDecoration(
-                      color: color.withOpacity(0.12),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(
-                      isRevenue ? Icons.trending_up_rounded : Icons.trending_down_rounded,
-                      color: color, size: 18,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(entry.description, style: const TextStyle(color: AppColors.textPrimary, fontSize: 14, fontWeight: FontWeight.w500)),
-                        Row(
-                          children: [
-                            Text(
-                              DateFormat('dd/MM/yyyy').format(entry.date),
-                              style: const TextStyle(color: AppColors.textMuted, fontSize: 11),
-                            ),
-                            if (entry.category != null) ...[
-                              const Text(' · ', style: TextStyle(color: AppColors.textMuted, fontSize: 11)),
-                              Text(entry.category!, style: const TextStyle(color: AppColors.textMuted, fontSize: 11)),
-                            ],
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  Text(
-                    '${isRevenue ? '+' : '-'}${fmt.format(entry.amount)}',
-                    style: TextStyle(color: color, fontSize: 14, fontWeight: FontWeight.w700),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
+            ) ??
+            false;
       },
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 16),
+        child: const Icon(Icons.delete_outline_rounded, color: AppColors.danger),
+      ),
+      onDismissed: (_) => ref.read(studioProvider.notifier).deleteEntry(entry.id),
+      child: ListRow(
+        onTap: () => _showEditEntry(context, ref, entry),
+        leading: IconTile(
+          icon: isRevenue ? Icons.south_west_rounded : (entry.cardId != null ? Icons.credit_card_rounded : Icons.north_east_rounded),
+          color: isRevenue ? _studioRose : AppColors.spent,
+        ),
+        title: entry.description,
+        detail: [
+          isRevenue ? 'Faturamento' : (entry.category ?? 'Gasto'),
+          if (entry.cardId != null) 'no cartão',
+          if (entry.installments > 1) 'parcela ${entry.installmentNumber}/${entry.installments}',
+        ].join(' · '),
+        trailing: AmountText(value: entry.amount, income: isRevenue, fmt: fmt),
+      ),
     );
   }
 }
@@ -2045,7 +1579,7 @@ class _MonthInsightCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
+        border: Border.all(color: AppColors.surfaceBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

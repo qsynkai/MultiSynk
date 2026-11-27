@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 import '../theme/app_theme.dart';
+import '../widgets/ui.dart';
 import '../providers/payment_card_provider.dart';
 import '../providers/finance_provider.dart';
 import '../models/payment_card.dart';
@@ -19,73 +20,77 @@ class CardsScreen extends ConsumerWidget {
     final finance = ref.watch(financeProvider);
     final fmt = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
 
+    final now = DateTime.now();
+    final allBills = [
+      for (final c in cardState.cards) cardBillsAt(c, finance.transactions, cardState.billPayments, now),
+    ];
+    final closedToPay = allBills.fold(0.0, (s, b) => s + (b.toPay != null && !b.toPay!.isPaid ? b.toPay!.total : 0.0));
+    final openTotal = allBills.fold(0.0, (s, b) => s + (b.open.isPaid ? 0.0 : b.open.total));
+    final upcomingDues = [
+      for (final b in allBills)
+        for (final bill in [b.toPay, b.open])
+          if (bill != null && !bill.isPaid && bill.total > 0) bill,
+    ]..sort((a, b) => a.dueDate.compareTo(b.dueDate));
+    final next = upcomingDues.isEmpty ? null : upcomingDues.first;
+
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        child: cardState.isLoading
+            ? const Center(child: CircularProgressIndicator())
+            : ListView(
+                padding: const EdgeInsets.only(bottom: 32),
                 children: [
-                  Text('Cartões', style: AppText.title()),
-                  GestureDetector(
-                    onTap: () => _showAddCardSheet(context, ref),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                      decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(10)),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.add, color: Colors.white, size: 16),
-                          SizedBox(width: 4),
-                          Text('Novo cartão', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w500)),
-                        ],
-                      ),
-                    ),
+                  ScreenHeader(
+                    title: 'Cartões',
+                    subtitle: cardState.cards.isEmpty
+                        ? 'Faturas com fechamento e vencimento'
+                        : '${cardState.cards.length} cartão${cardState.cards.length > 1 ? 'es' : ''} · toque no valor para corrigir',
+                    action: PillButton(label: 'Novo', icon: Icons.add_rounded, onTap: () => _showAddCardSheet(context, ref)),
                   ),
+                  if (cardState.cards.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 80),
+                      child: EmptyState(
+                        icon: Icons.credit_card_outlined,
+                        title: 'Nenhum cartão cadastrado',
+                        hint: 'Cadastre o dia de fechamento e de vencimento: o app monta cada fatura sozinho.',
+                      ),
+                    )
+                  else ...[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.lg, AppSpace.gutter, 0),
+                      child: StatRow(stats: [
+                        StatTile(
+                          label: 'A pagar',
+                          caption: 'faturas fechadas',
+                          value: fmt.format(closedToPay),
+                          color: closedToPay > 0 ? AppColors.warning : AppColors.textPrimary,
+                        ),
+                        StatTile(label: 'Abertas', value: fmt.format(openTotal), caption: 'em andamento'),
+                        StatTile(
+                          label: 'Vence',
+                          value: next == null ? '—' : DateFormat('dd/MM').format(next.dueDate),
+                          caption: next?.card.name,
+                        ),
+                      ]),
+                    ),
+                    for (var i = 0; i < cardState.cards.length; i++)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.md, AppSpace.gutter, 0),
+                        child: _CardTile(
+                          card: cardState.cards[i],
+                          bills: allBills[i],
+                          color: _hexColor(cardState.cards[i].color),
+                          fmt: fmt,
+                          onEdit: () => _showEditCardSheet(context, ref, cardState.cards[i]),
+                          onDelete: () => ref.read(paymentCardProvider.notifier).delete(cardState.cards[i].id),
+                          onAdjust: (bill) => _showAdjustBillSheet(context, ref, bill),
+                        ),
+                      ),
+                  ],
                 ],
               ),
-            ),
-            const SizedBox(height: 16),
-            Expanded(
-              child: cardState.isLoading
-                  ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
-                  : cardState.cards.isEmpty
-                      ? const Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.credit_card_outlined, color: AppColors.textMuted, size: 52),
-                              SizedBox(height: 12),
-                              Text('Nenhum cartão cadastrado', style: TextStyle(color: AppColors.textSecondary, fontSize: 14)),
-                              SizedBox(height: 4),
-                              Text('Toque em + Novo cartão para adicionar', style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
-                            ],
-                          ),
-                        )
-                      : ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
-                          itemCount: cardState.cards.length,
-                          itemBuilder: (context, i) {
-                            final card = cardState.cards[i];
-                            final bills = cardBillsAt(card, finance.transactions, cardState.billPayments, DateTime.now());
-                            final color = _hexColor(card.color);
-                            return _CardTile(
-                              card: card,
-                              bills: bills,
-                              color: color,
-                              fmt: fmt,
-                              onEdit: () => _showEditCardSheet(context, ref, card),
-                              onDelete: () => ref.read(paymentCardProvider.notifier).delete(card.id),
-                              onAdjust: (bill) => _showAdjustBillSheet(context, ref, bill),
-                            );
-                          },
-                        ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -106,7 +111,7 @@ class CardsScreen extends ConsumerWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) => Padding(
           padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
@@ -115,8 +120,7 @@ class CardsScreen extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Novo cartão', style: TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 16),
+                const SheetTitle('Novo cartão'),
                 TextField(
                   controller: nameCtrl,
                   style: const TextStyle(color: AppColors.textPrimary),
@@ -215,7 +219,7 @@ class CardsScreen extends ConsumerWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) => Padding(
           padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
@@ -224,8 +228,7 @@ class CardsScreen extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Editar cartão', style: TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 16),
+                const SheetTitle('Editar cartão'),
                 TextField(
                   controller: nameCtrl,
                   style: const TextStyle(color: AppColors.textPrimary),
@@ -317,14 +320,14 @@ class CardsScreen extends ConsumerWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) => Padding(
         padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Corrigir fatura — ${card.name}', style: const TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w600)),
+            Text('Corrigir fatura — ${card.name}', style: AppText.title(size: 17)),
             const SizedBox(height: 8),
             Text('Fatura com vencimento em $dueLabel: ${fmt.format(currentTotal)}', style: const TextStyle(color: AppColors.textMuted, fontSize: 13)),
             const SizedBox(height: 16),
@@ -398,77 +401,102 @@ class _CardTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
-    return Container(
-      margin: const EdgeInsets.only(top: 12),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.withOpacity(0.3), width: 0.8),
-      ),
+    return Panel(
+      padding: EdgeInsets.zero,
       child: Column(
         children: [
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [color.withOpacity(0.18), color.withOpacity(0.06)],
-                begin: Alignment.centerLeft,
-              ),
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 4, 12),
             child: Row(
               children: [
-                Container(
-                  width: 42, height: 42,
-                  decoration: BoxDecoration(color: color.withOpacity(0.2), borderRadius: BorderRadius.circular(10)),
-                  child: Icon(Icons.credit_card_rounded, color: color, size: 22),
-                ),
-                const SizedBox(width: 12),
+                _MiniCard(color: color, lastFour: card.lastFour),
+                const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        card.lastFour != null ? '${card.name} •••• ${card.lastFour}' : card.name,
-                        style: const TextStyle(color: AppColors.textPrimary, fontSize: 15, fontWeight: FontWeight.w600),
-                      ),
-                      Text(
-                        'Fecha dia ${card.closingDay} · Vence dia ${card.dueDay}',
-                        style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
-                      ),
+                      Text(card.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.section()),
+                      const SizedBox(height: 2),
+                      Text('Fecha dia ${card.closingDay} · vence dia ${card.dueDay}',
+                          style: AppText.body(size: 12, color: AppColors.textMuted)),
                     ],
                   ),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.edit_outlined, color: AppColors.textMuted, size: 18),
-                  onPressed: onEdit,
-                ),
-                IconButton(
-                  icon: const Icon(Icons.delete_outline, color: AppColors.textMuted, size: 18),
-                  onPressed: () => showDialog(
-                    context: context,
-                    builder: (ctx) => AlertDialog(
-                      backgroundColor: AppColors.surface,
-                      title: const Text('Remover cartão?', style: TextStyle(color: AppColors.textPrimary)),
-                      content: const Text(
-                        'Os lançamentos continuam em Finanças, mas deixam de aparecer em faturas.',
-                        style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-                      ),
-                      actions: [
-                        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
-                        TextButton(onPressed: () { Navigator.pop(ctx); onDelete(); }, child: const Text('Remover', style: TextStyle(color: AppColors.danger))),
-                      ],
-                    ),
-                  ),
+                PopupMenuButton<String>(
+                  tooltip: 'Opções do cartão',
+                  icon: const Icon(Icons.more_vert_rounded, color: AppColors.textMuted, size: 20),
+                  color: AppColors.surfaceLight,
+                  onSelected: (v) {
+                    if (v == 'edit') onEdit();
+                    if (v == 'delete') {
+                      showDialog(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          title: const Text('Remover cartão?'),
+                          content: Text('Os lançamentos continuam em Finanças, mas deixam de aparecer em faturas.',
+                              style: AppText.body()),
+                          actions: [
+                            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+                            TextButton(
+                              onPressed: () {
+                                Navigator.pop(ctx);
+                                onDelete();
+                              },
+                              child: const Text('Remover', style: TextStyle(color: AppColors.danger)),
+                            ),
+                          ],
+                        ),
+                      );
+                    }
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'edit', child: Text('Editar cartão')),
+                    PopupMenuItem(value: 'delete', child: Text('Remover', style: TextStyle(color: AppColors.danger))),
+                  ],
                 ),
               ],
             ),
           ),
+          const Divider(height: 1),
           if (bills.toPay != null) ...[
             _BillSection(bill: bills.toPay!, now: now, color: color, fmt: fmt, onAdjust: onAdjust),
-            const Divider(height: 1, color: AppColors.surfaceBorder),
+            const Divider(height: 1),
           ],
           _BillSection(bill: bills.open, now: now, color: color, fmt: fmt, onAdjust: onAdjust),
+        ],
+      ),
+    );
+  }
+}
+
+/// Tiny credit-card silhouette in the card's own color: chip + last digits.
+class _MiniCard extends StatelessWidget {
+  final Color color;
+  final String? lastFour;
+  const _MiniCard({required this.color, this.lastFour});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 58,
+      height: 38,
+      padding: const EdgeInsets.fromLTRB(7, 6, 7, 5),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.85),
+        borderRadius: BorderRadius.circular(7),
+        border: Border.all(color: Colors.white.withOpacity(0.18)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Container(
+            width: 11,
+            height: 8,
+            decoration: BoxDecoration(color: const Color(0xFFE9D9A6), borderRadius: BorderRadius.circular(2)),
+          ),
+          Text(lastFour != null ? '•• $lastFour' : '••••',
+              style: AppText.figure(size: 8.5, color: Colors.white.withOpacity(0.92), weight: FontWeight.w700)),
         ],
       ),
     );
@@ -491,71 +519,67 @@ class _BillSection extends ConsumerWidget {
     final days = bill.daysUntilDueAt(now);
     final dateFmt = DateFormat('dd/MM');
     final weekday = DateFormat('EEE', 'pt_BR').format(bill.dueDate).replaceAll('.', '');
-    final title = closed ? 'Fatura fechada' : 'Fatura aberta';
-    final subtitle = closed
-        ? 'Fechou ${dateFmt.format(bill.closingDate)} · vence $weekday ${dateFmt.format(bill.dueDate)}'
-        : 'Fecha ${dateFmt.format(bill.closingDate)} · vence $weekday ${dateFmt.format(bill.dueDate)}';
 
-    final String badge;
-    final Color badgeColor;
-    if (bill.isPaid) {
-      badge = 'Paga';
-      badgeColor = AppColors.success;
-    } else if (days < 0) {
-      badge = 'Atrasada ${-days}d';
-      badgeColor = AppColors.danger;
-    } else {
-      badge = days == 0 ? 'Vence hoje!' : days == 1 ? 'Vence amanhã' : 'Vence em $days dias';
-      badgeColor = days <= 3 ? AppColors.danger : days <= 7 ? AppColors.warning : AppColors.success;
-    }
+    final (String badge, Tone tone) = bill.isPaid
+        ? ('Paga', Tone.good)
+        : days < 0
+            ? ('Atrasada ${-days}d', Tone.bad)
+            : days == 0
+                ? ('Vence hoje', Tone.bad)
+                : days == 1
+                    ? ('Vence amanhã', Tone.bad)
+                    : ('Vence em $days dias', days <= 7 ? Tone.warn : Tone.neutral);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: GestureDetector(
-                  onTap: () => onAdjust(bill),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Text(title, style: TextStyle(color: closed ? AppColors.textPrimary : AppColors.textMuted, fontSize: 12, fontWeight: FontWeight.w600)),
-                          const SizedBox(width: 6),
-                          Icon(Icons.edit_rounded, color: color.withOpacity(0.5), size: 13),
-                        ],
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        fmt.format(bill.total),
-                        style: TextStyle(color: closed ? color : color.withOpacity(0.75), fontSize: closed ? 22 : 18, fontWeight: FontWeight.w700),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(subtitle, style: const TextStyle(color: AppColors.textMuted, fontSize: 11)),
-                      if (!closed)
-                        const Text('Ainda recebe compras — o valor pode subir', style: TextStyle(color: AppColors.textMuted, fontSize: 10)),
-                    ],
-                  ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: badgeColor.withOpacity(0.12),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: badgeColor.withOpacity(0.3)),
-                ),
-                child: Text(badge, style: TextStyle(color: badgeColor, fontSize: 12, fontWeight: FontWeight.w500)),
-              ),
+              Text((closed ? 'Fatura fechada' : 'Fatura aberta').toUpperCase(),
+                  style: AppText.label(color: closed ? AppColors.textSecondary : AppColors.textMuted)),
+              const Spacer(),
+              StatusChip(label: badge, tone: tone),
             ],
           ),
+          const SizedBox(height: 6),
+          InkWell(
+            onTap: () => onAdjust(bill),
+            borderRadius: BorderRadius.circular(8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(fmt.format(bill.total),
+                        style: AppText.money(closed ? 24 : 20, color: closed ? AppColors.textPrimary : AppColors.textSecondary)),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 4),
+                  child: Icon(Icons.edit_outlined, size: 14, color: AppColors.textMuted),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            closed
+                ? 'Fechou ${dateFmt.format(bill.closingDate)} · vence $weekday ${dateFmt.format(bill.dueDate)}'
+                : 'Fecha ${dateFmt.format(bill.closingDate)} · vence $weekday ${dateFmt.format(bill.dueDate)} · ainda recebe compras',
+            style: AppText.body(size: 11.5, color: AppColors.textMuted),
+          ),
           if (closed || bill.isPaid) ...[
-            const SizedBox(height: 10),
-            GestureDetector(
+            const SizedBox(height: 12),
+            PillButton(
+              primary: !bill.isPaid,
+              color: bill.isPaid ? AppColors.success : AppColors.primary,
+              icon: bill.isPaid ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+              label: bill.isPaid ? 'Paga — desfazer' : 'Marcar fatura de ${dateFmt.format(bill.dueDate)} como paga',
               onTap: () {
                 final notifier = ref.read(paymentCardProvider.notifier);
                 if (bill.isPaid) {
@@ -564,36 +588,6 @@ class _BillSection extends ConsumerWidget {
                   notifier.markBillPaid(bill.card.id, bill.year, bill.month, amount: bill.total);
                 }
               },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                decoration: BoxDecoration(
-                  color: bill.isPaid ? AppColors.success.withOpacity(0.12) : AppColors.surfaceLight,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: bill.isPaid ? AppColors.success.withOpacity(0.5) : AppColors.surfaceBorder),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      bill.isPaid ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-                      color: bill.isPaid ? AppColors.success : AppColors.textMuted,
-                      size: 16,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      bill.isPaid
-                          ? 'Fatura de ${dateFmt.format(bill.dueDate)} paga'
-                          : 'Marcar fatura de ${dateFmt.format(bill.dueDate)} como paga',
-                      style: TextStyle(
-                        color: bill.isPaid ? AppColors.success : AppColors.textMuted,
-                        fontSize: 13,
-                        fontWeight: bill.isPaid ? FontWeight.w600 : FontWeight.w400,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
             ),
           ],
         ],
@@ -629,7 +623,7 @@ class _DaySelector extends StatelessWidget {
             decoration: BoxDecoration(
               color: AppColors.surfaceLight,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
+              border: Border.all(color: AppColors.surfaceBorder),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,

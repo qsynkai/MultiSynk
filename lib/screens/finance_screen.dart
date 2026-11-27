@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 import '../theme/app_theme.dart';
+import '../logic/budget.dart';
+import '../widgets/ui.dart';
 import '../providers/finance_provider.dart';
 import '../providers/payment_card_provider.dart';
 import '../models/transaction.dart';
@@ -40,70 +42,46 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> with SingleTicker
     final finance = ref.watch(financeProvider);
     final fmt = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
 
+    final now = DateTime.now();
+    var monthIn = 0.0, monthOut = 0.0;
+    for (final t in finance.transactions) {
+      if (t.date.year != now.year || t.date.month != now.month) continue;
+      if (isCardRefund(t)) {
+        monthOut -= t.amount;
+      } else if (t.type == TransactionType.income) {
+        monthIn += t.amount;
+      } else if (isHouseholdExpense(t)) {
+        monthOut += t.amount;
+      }
+    }
+    final balance = monthIn - monthOut;
+    final monthName = DateFormat('MMMM', 'pt_BR').format(now);
+
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: Column(
           children: [
+            ScreenHeader(
+              title: 'Finanças',
+              subtitle: '${monthName[0].toUpperCase()}${monthName.substring(1)} · lançamentos, a receber e fixas',
+              action: PillButton(label: 'Novo', icon: Icons.add_rounded, onTap: () => _showAddSheet(context)),
+            ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('Finanças', style: AppText.title()),
-                  GestureDetector(
-                    onTap: () => _showAddSheet(context),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: AppColors.primary,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.add, color: Colors.white, size: 16),
-                          SizedBox(width: 4),
-                          Text('Novo', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w500)),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 16),
-
-            Container(
-              margin: const EdgeInsets.symmetric(horizontal: 20),
-              padding: const EdgeInsets.all(3),
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
-              ),
-              child: TabBar(
-                controller: _tab,
-                indicator: BoxDecoration(
-                  color: AppColors.surfaceLight,
-                  borderRadius: BorderRadius.circular(9),
+              padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.lg, AppSpace.gutter, 0),
+              child: StatRow(stats: [
+                StatTile(label: 'Entradas', value: fmt.format(monthIn), color: AppColors.success),
+                StatTile(label: 'Saídas', value: fmt.format(monthOut)),
+                StatTile(
+                  label: 'Saldo do mês',
+                  value: '${balance < 0 ? '−' : ''}${fmt.format(balance.abs())}',
+                  color: balance < 0 ? AppColors.danger : AppColors.primaryLight,
                 ),
-                indicatorSize: TabBarIndicatorSize.tab,
-                dividerColor: Colors.transparent,
-                labelColor: AppColors.textPrimary,
-                unselectedLabelColor: AppColors.textMuted,
-                labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-                tabs: const [
-                  Tab(text: 'Lançamentos'),
-                  Tab(text: 'A receber'),
-                  Tab(text: 'Fixas'),
-                ],
-              ),
+              ]),
             ),
-
-            const SizedBox(height: 16),
-
+            const SizedBox(height: AppSpace.md),
+            SegmentedTabs(controller: _tab, labels: const ['Lançamentos', 'A receber', 'Fixas']),
+            const SizedBox(height: AppSpace.sm),
             Expanded(
               child: TabBarView(
                 controller: _tab,
@@ -133,7 +111,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> with SingleTicker
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) {
         final cards = ref.read(paymentCardProvider).cards;
         return StatefulBuilder(
@@ -143,54 +121,20 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> with SingleTicker
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Novo lançamento', style: TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: () => setState(() => isExpense = true),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          decoration: BoxDecoration(
-                            color: isExpense ? AppColors.danger.withOpacity(0.15) : AppColors.surfaceLight,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: isExpense ? AppColors.danger : Colors.transparent),
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(Icons.remove_circle_outline, color: isExpense ? AppColors.danger : AppColors.textMuted, size: 16),
-                              const SizedBox(width: 6),
-                              Text('Despesa', style: TextStyle(color: isExpense ? AppColors.danger : AppColors.textMuted, fontSize: 13, fontWeight: FontWeight.w500)),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: () => setState(() { isExpense = false; paymentMethod = null; selectedCard = null; }),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          decoration: BoxDecoration(
-                            color: !isExpense ? AppColors.success.withOpacity(0.15) : AppColors.surfaceLight,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: !isExpense ? AppColors.success : Colors.transparent),
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(Icons.add_circle_outline, color: !isExpense ? AppColors.success : AppColors.textMuted, size: 16),
-                              const SizedBox(width: 6),
-                              Text('Receita', style: TextStyle(color: !isExpense ? AppColors.success : AppColors.textMuted, fontSize: 13, fontWeight: FontWeight.w500)),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
+                const SheetTitle('Novo lançamento'),
+                SegmentedChoice<bool>(
+                  selected: isExpense,
+                  options: const [
+                    (true, 'Despesa', Icons.north_east_rounded, AppColors.danger),
+                    (false, 'Receita', Icons.south_west_rounded, AppColors.success),
                   ],
+                  onChanged: (v) => setState(() {
+                    isExpense = v;
+                    if (!v) {
+                      paymentMethod = null;
+                      selectedCard = null;
+                    }
+                  }),
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -274,108 +218,116 @@ class _TransactionsTab extends ConsumerWidget {
 
   const _TransactionsTab({required this.finance, required this.fmt});
 
+  static String _method(Transaction t, Map<String, String> cardNames) {
+    final parts = <String>[
+      switch (t.paymentMethod) {
+        PaymentMethod.credit => 'Crédito',
+        PaymentMethod.debit => 'Débito',
+        PaymentMethod.pix => 'PIX',
+        PaymentMethod.cash => 'Dinheiro',
+        null => t.type == TransactionType.income ? 'Entrada' : 'Saída',
+      },
+      if (t.cardId != null && cardNames[t.cardId] != null) cardNames[t.cardId]!,
+      if (t.isInstallment) 'parcela ${t.installmentNumber}/${t.installments}',
+      if (t.studioEntryId != null) 'Studio',
+      if (t.vehicleId == 'fiorino-001') 'Fiorino',
+    ];
+    return parts.join(' · ');
+  }
+
+  static IconData _icon(Transaction t) {
+    if (t.type == TransactionType.income) return t.cardId != null ? Icons.undo_rounded : Icons.south_west_rounded;
+    if (t.vehicleId != null) return Icons.directions_car_rounded;
+    return switch (t.paymentMethod) {
+      PaymentMethod.credit => Icons.credit_card_rounded,
+      PaymentMethod.debit => Icons.payment_rounded,
+      PaymentMethod.pix => Icons.bolt_rounded,
+      PaymentMethod.cash => Icons.payments_outlined,
+      null => Icons.north_east_rounded,
+    };
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (finance.transactions.isEmpty) {
-      return const Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.receipt_long_outlined, color: AppColors.textMuted, size: 48),
-            SizedBox(height: 12),
-            Text('Nenhum lançamento ainda', style: TextStyle(color: AppColors.textSecondary, fontSize: 14)),
-            SizedBox(height: 4),
-            Text('Toque em + Novo para começar', style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
-          ],
-        ),
+      return const EmptyState(
+        icon: Icons.receipt_long_outlined,
+        title: 'Nenhum lançamento ainda',
+        hint: 'Toque em Novo para registrar um gasto ou uma receita.',
       );
     }
+    final cardNames = {for (final c in ref.watch(paymentCardProvider).cards) c.id: c.name};
+    final now = DateTime.now();
+
+    // Group by calendar day (list already comes newest first).
+    final groups = <DateTime, List<Transaction>>{};
+    for (final t in finance.transactions) {
+      groups.putIfAbsent(DateTime(t.date.year, t.date.month, t.date.day), () => []).add(t);
+    }
+    final days = groups.keys.toList();
 
     return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      itemCount: finance.transactions.length,
+      padding: const EdgeInsets.fromLTRB(AppSpace.gutter, 0, AppSpace.gutter, 32),
+      itemCount: days.length,
       itemBuilder: (context, i) {
-        final t = finance.transactions[i];
-        final isIncome = t.type == TransactionType.income;
-        return Dismissible(
-          key: ValueKey(t.id),
-          direction: DismissDirection.endToStart,
-          background: Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            decoration: BoxDecoration(
-              color: AppColors.danger,
-              borderRadius: BorderRadius.circular(12),
+        final day = days[i];
+        final items = groups[day]!;
+        final net = items.fold(0.0, (s, t) => s + (t.type == TransactionType.income ? t.amount : -t.amount));
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            GroupLabel(
+              dayGroupLabel(day, now),
+              trailing: '${net >= 0 ? '+' : '−'} ${fmt.format(net.abs())}',
+              color: day.isAfter(DateTime(now.year, now.month, now.day)) ? AppColors.accent : null,
             ),
-            alignment: Alignment.centerRight,
-            padding: const EdgeInsets.only(right: 20),
-            child: const Icon(Icons.delete_rounded, color: Colors.white, size: 22),
-          ),
-          confirmDismiss: (_) => showDialog<bool>(
-            context: context,
-            builder: (ctx) => AlertDialog(
-              backgroundColor: AppColors.surface,
-              title: const Text('Apagar lançamento?', style: TextStyle(color: AppColors.textPrimary)),
-              content: Text('${t.description} — ${fmt.format(t.amount)}', style: const TextStyle(color: AppColors.textSecondary)),
-              actions: [
-                TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
-                TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Apagar', style: TextStyle(color: AppColors.danger))),
-              ],
-            ),
-          ),
-          onDismissed: (_) => ref.read(financeProvider.notifier).deleteTransaction(t.id),
-          child: GestureDetector(
-            onTap: () => _showEditSheet(context, ref, t),
-            child: Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
-              ),
-              child: Row(
+            Panel(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+              child: Column(
                 children: [
-                  Container(
-                    width: 38, height: 38,
-                    decoration: BoxDecoration(
-                      color: (isIncome ? AppColors.success : AppColors.danger).withOpacity(0.15),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(
-                      isIncome ? Icons.arrow_downward_rounded : Icons.arrow_upward_rounded,
-                      color: isIncome ? AppColors.success : AppColors.danger,
-                      size: 18,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(t.description, style: const TextStyle(color: AppColors.textPrimary, fontSize: 14, fontWeight: FontWeight.w500)),
-                        Row(
-                          children: [
-                            Text(DateFormat('dd/MM/yyyy').format(t.date), style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
-                            if (t.paymentMethod == PaymentMethod.credit) ...[
-                              const SizedBox(width: 6),
-                              Icon(Icons.credit_card, color: AppColors.textMuted.withOpacity(0.6), size: 12),
-                              if (t.installments > 1) Text(' ${t.installmentNumber}/${t.installments}', style: const TextStyle(color: AppColors.textMuted, fontSize: 11)),
-                            ],
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  Text(
-                    '${isIncome ? '+' : '-'} ${fmt.format(t.amount)}',
-                    style: TextStyle(color: isIncome ? AppColors.success : AppColors.danger, fontSize: 14, fontWeight: FontWeight.w600),
-                  ),
+                  for (var j = 0; j < items.length; j++) ...[
+                    if (j > 0) const Divider(height: 1),
+                    _row(context, ref, items[j], cardNames),
+                  ],
                 ],
               ),
             ),
-          ),
+          ],
         );
       },
+    );
+  }
+
+  Widget _row(BuildContext context, WidgetRef ref, Transaction t, Map<String, String> cardNames) {
+    final isIncome = t.type == TransactionType.income;
+    final future = t.date.isAfter(DateTime.now());
+    return Dismissible(
+      key: ValueKey(t.id),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 16),
+        child: const Icon(Icons.delete_outline_rounded, color: AppColors.danger, size: 22),
+      ),
+      confirmDismiss: (_) => showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Apagar lançamento?'),
+          content: Text('${t.description} — ${fmt.format(t.amount)}', style: AppText.body()),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+            TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Apagar', style: TextStyle(color: AppColors.danger))),
+          ],
+        ),
+      ),
+      onDismissed: (_) => ref.read(financeProvider.notifier).deleteTransaction(t.id),
+      child: ListRow(
+        onTap: () => _showEditSheet(context, ref, t),
+        leading: IconTile(icon: _icon(t), color: isIncome ? AppColors.success : (future ? AppColors.accent : AppColors.spent)),
+        title: t.description,
+        detail: future ? '${_method(t, cardNames)} · previsto' : _method(t, cardNames),
+        trailing: AmountText(value: t.amount, income: isIncome, fmt: fmt, muted: future),
+      ),
     );
   }
 
@@ -395,7 +347,7 @@ class _TransactionsTab extends ConsumerWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) => SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
@@ -406,7 +358,7 @@ class _TransactionsTab extends ConsumerWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Editar lançamento', style: TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w600)),
+                  Text('Editar lançamento', style: AppText.title(size: 17)),
                   IconButton(
                     icon: const Icon(Icons.delete_rounded, color: AppColors.danger, size: 22),
                     onPressed: () {
@@ -520,66 +472,87 @@ class _FixedExpensesTab extends ConsumerWidget {
     final fmt = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
     final now = DateTime.now();
 
-    final personal = state.expenses.where((e) => e.scope == 'personal').toList();
-    final studio   = state.expenses.where((e) => e.scope == 'studio').toList();
+    List<FixedExpense> sorted(String scope) => state.expenses.where((e) => e.scope == scope).toList()
+      ..sort((a, b) {
+        if (a.isActive != b.isActive) return a.isActive ? -1 : 1;
+        return a.dueDay.compareTo(b.dueDay);
+      });
+    final personal = sorted('personal');
+    final studio = sorted('studio');
+    final active = state.expenses.where((e) => e.isActive).toList();
+    final total = active.fold(0.0, (s, e) => s + e.amount);
+    final paid = active.where((e) => state.isPaid(e.id, now.year, now.month)).fold(0.0, (s, e) => s + e.amount);
+    final paidCount = active.where((e) => state.isPaid(e.id, now.year, now.month)).length;
 
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-          child: GestureDetector(
-            onTap: () => _showAddSheet(context, ref),
-            child: Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: AppColors.primary.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.primary.withOpacity(0.3), width: 0.5),
-              ),
-              child: const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.add_rounded, color: AppColors.primary, size: 18),
-                  SizedBox(width: 8),
-                  Text('Nova despesa fixa', style: TextStyle(color: AppColors.primary, fontSize: 14, fontWeight: FontWeight.w500)),
-                ],
-              ),
-            ),
-          ),
-        ),
-        if (state.expenses.isEmpty)
-          const Expanded(
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.repeat_rounded, color: AppColors.textMuted, size: 48),
-                  SizedBox(height: 12),
-                  Text('Nenhuma despesa fixa ainda', style: TextStyle(color: AppColors.textSecondary, fontSize: 14)),
-                  SizedBox(height: 4),
-                  Text('Aluguel, internet, contas mensais...', style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
-                ],
-              ),
-            ),
-          )
-        else
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
+    Widget group(String label, List<FixedExpense> items) {
+      if (items.isEmpty) return const SizedBox.shrink();
+      final t = items.where((e) => e.isActive).fold(0.0, (s, e) => s + e.amount);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          GroupLabel(label, trailing: '${fmt.format(t)}/mês'),
+          Panel(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+            child: Column(
               children: [
-                if (personal.isNotEmpty) ...[
-                  _SectionLabel(label: 'Casa / Pessoal', total: personal.where((e) => e.isActive).fold(0.0, (s, e) => s + e.amount), fmt: fmt),
-                  ...personal.map((e) => _FixedTile(expense: e, fmt: fmt, ref: ref, isPaidThisMonth: state.isPaid(e.id, now.year, now.month))),
-                  const SizedBox(height: 16),
+                for (var i = 0; i < items.length; i++) ...[
+                  if (i > 0) const Divider(height: 1),
+                  _FixedTile(expense: items[i], fmt: fmt, ref: ref, isPaidThisMonth: state.isPaid(items[i].id, now.year, now.month)),
                 ],
-                if (studio.isNotEmpty) ...[
-                  _SectionLabel(label: 'Studio', total: studio.where((e) => e.isActive).fold(0.0, (s, e) => s + e.amount), fmt: fmt),
-                  ...studio.map((e) => _FixedTile(expense: e, fmt: fmt, ref: ref, isPaidThisMonth: state.isPaid(e.id, now.year, now.month))),
-                ],
-                const SizedBox(height: 24),
               ],
             ),
           ),
+        ],
+      );
+    }
+
+    if (state.expenses.isEmpty) {
+      return Column(
+        children: [
+          const Expanded(
+            child: EmptyState(
+              icon: Icons.repeat_rounded,
+              title: 'Nenhuma despesa fixa ainda',
+              hint: 'Aluguel, internet, energia, escola: cadastre uma vez e o app projeta todos os meses.',
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 32),
+            child: PillButton(label: 'Nova despesa fixa', icon: Icons.add_rounded, onTap: () => _showAddSheet(context, ref)),
+          ),
+        ],
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.sm, AppSpace.gutter, 32),
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('PAGO ESTE MÊS', style: AppText.label()),
+                  const SizedBox(height: 2),
+                  Text.rich(TextSpan(children: [
+                    TextSpan(text: fmt.format(paid), style: AppText.money(20, color: AppColors.success)),
+                    TextSpan(text: '  de ${fmt.format(total)}', style: AppText.body(size: 13, color: AppColors.textMuted)),
+                  ])),
+                ],
+              ),
+            ),
+            PillButton(label: 'Nova', icon: Icons.add_rounded, primary: false, onTap: () => _showAddSheet(context, ref)),
+          ],
+        ),
+        const SizedBox(height: AppSpace.sm),
+        ProgressLine(value: total > 0 ? paid / total : 0, color: AppColors.success),
+        const SizedBox(height: 4),
+        Text('$paidCount de ${active.length} ${active.length == 1 ? 'conta paga' : 'contas pagas'} · toque no dia para marcar',
+            style: AppText.body(size: 11.5, color: AppColors.textMuted)),
+        group('Casa / Pessoal', personal),
+        group('Studio', studio),
       ],
     );
   }
@@ -605,7 +578,7 @@ void showFixedExpenseSheet(BuildContext context, WidgetRef ref, {FixedExpense? e
     context: context,
     isScrollControlled: true,
     backgroundColor: AppColors.surface,
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setState) => SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
@@ -614,7 +587,7 @@ void showFixedExpenseSheet(BuildContext context, WidgetRef ref, {FixedExpense? e
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(existing == null ? 'Nova despesa fixa' : 'Editar despesa fixa',
-                style: const TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w600)),
+                style: AppText.title(size: 17)),
             const SizedBox(height: 16),
             TextField(
               controller: descCtrl,
@@ -758,7 +731,7 @@ class _DateField extends StatelessWidget {
         decoration: BoxDecoration(
           color: AppColors.surfaceLight,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
+          border: Border.all(color: AppColors.surfaceBorder),
         ),
         child: Row(
           children: [
@@ -775,27 +748,6 @@ class _DateField extends StatelessWidget {
   }
 }
 
-class _SectionLabel extends StatelessWidget {
-  final String label;
-  final double total;
-  final NumberFormat fmt;
-  const _SectionLabel({required this.label, required this.total, required this.fmt});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(label, style: const TextStyle(color: AppColors.textSecondary, fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 0.5)),
-          Text(fmt.format(total), style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
-        ],
-      ),
-    );
-  }
-}
-
 class _FixedTile extends StatelessWidget {
   final FixedExpense expense;
   final NumberFormat fmt;
@@ -806,108 +758,109 @@ class _FixedTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
+    final days = expense.dueDay.clamp(1, DateTime(now.year, now.month + 1, 0).day) - now.day;
+    final tone = !expense.isActive
+        ? Tone.neutral
+        : isPaidThisMonth
+            ? Tone.good
+            : days < 0
+                ? Tone.bad
+                : days <= 3
+                    ? Tone.warn
+                    : Tone.neutral;
+    final c = toneColor(tone);
+    final status = !expense.isActive
+        ? 'Pausada'
+        : isPaidThisMonth
+            ? 'Paga este mês'
+            : days < 0
+                ? 'Venceu há ${-days} dia${days == -1 ? '' : 's'}'
+                : days == 0
+                    ? 'Vence hoje'
+                    : 'Vence em $days dia${days == 1 ? '' : 's'}';
+
+    void togglePaid() {
+      if (!expense.isActive) return;
+      final n = ref.read(fixedExpenseProvider.notifier);
+      isPaidThisMonth ? n.unmarkPaid(expense.id, now.year, now.month) : n.markPaid(expense.id, now.year, now.month);
+    }
+
+    return ListRow(
+      onTap: () => showFixedExpenseSheet(context, ref, existing: expense),
+      muted: !expense.isActive,
+      leading: Tooltip(
+        message: isPaidThisMonth ? 'Desmarcar pagamento' : 'Marcar como paga',
+        child: InkWell(
+          onTap: togglePaid,
+          borderRadius: BorderRadius.circular(AppRadius.tile),
+          child: Container(
+            width: 46,
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            decoration: BoxDecoration(
+              color: tone == Tone.neutral ? AppColors.surfaceLight : c.withOpacity(0.13),
+              borderRadius: BorderRadius.circular(AppRadius.tile),
+              border: Border.all(color: tone == Tone.neutral ? AppColors.surfaceBorder : c.withOpacity(0.4)),
+            ),
+            child: isPaidThisMonth
+                ? Icon(Icons.check_rounded, color: c, size: 24)
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('DIA', style: AppText.label(size: 8.5, color: tone == Tone.neutral ? AppColors.textMuted : c)),
+                      Text('${expense.dueDay}',
+                          style: AppText.money(17, color: tone == Tone.neutral ? AppColors.textPrimary : c, weight: FontWeight.w700)),
+                    ],
+                  ),
+          ),
+        ),
       ),
-      child: Row(
+      title: expense.description,
+      detail: [status, if (expense.isOnCard) 'no cartão'].join(' · '),
+      detailColor: tone == Tone.neutral ? null : c,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          // "Pago este mês" toggle
-          GestureDetector(
-            onTap: () {
-              if (isPaidThisMonth) {
-                ref.read(fixedExpenseProvider.notifier).unmarkPaid(expense.id, now.year, now.month);
-              } else {
-                ref.read(fixedExpenseProvider.notifier).markPaid(expense.id, now.year, now.month);
+          Text(fmt.format(expense.amount),
+              style: AppText.figure(size: 14, color: expense.isActive && !isPaidThisMonth ? AppColors.textPrimary : AppColors.textMuted)),
+          PopupMenuButton<String>(
+            tooltip: 'Opções',
+            icon: const Icon(Icons.more_vert_rounded, size: 18, color: AppColors.textMuted),
+            color: AppColors.surfaceLight,
+            onSelected: (v) {
+              switch (v) {
+                case 'paid':
+                  togglePaid();
+                case 'edit':
+                  showFixedExpenseSheet(context, ref, existing: expense);
+                case 'pause':
+                  ref.read(fixedExpenseProvider.notifier).toggle(expense.id);
+                case 'delete':
+                  showDialog(
+                    context: context,
+                    builder: (dlg) => AlertDialog(
+                      title: const Text('Apagar despesa fixa?'),
+                      content: Text('${expense.description} — ${fmt.format(expense.amount)}', style: AppText.body()),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(dlg), child: const Text('Cancelar')),
+                        TextButton(
+                          onPressed: () {
+                            Navigator.pop(dlg);
+                            ref.read(fixedExpenseProvider.notifier).delete(expense.id);
+                          },
+                          child: const Text('Apagar', style: TextStyle(color: AppColors.danger)),
+                        ),
+                      ],
+                    ),
+                  );
               }
             },
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              width: 26, height: 26,
-              decoration: BoxDecoration(
-                color: isPaidThisMonth ? AppColors.success.withOpacity(0.15) : AppColors.surfaceLight,
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: isPaidThisMonth ? AppColors.success : AppColors.surfaceBorder),
-              ),
-              child: isPaidThisMonth
-                  ? const Icon(Icons.check_rounded, size: 14, color: AppColors.success)
-                  : null,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => showFixedExpenseSheet(context, ref, existing: expense),
-              child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(expense.description,
-                    style: TextStyle(
-                        color: expense.isActive ? (isPaidThisMonth ? AppColors.textMuted : AppColors.textPrimary) : AppColors.textMuted,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        decoration: (isPaidThisMonth || !expense.isActive) ? TextDecoration.lineThrough : null)),
-                Row(
-                  children: [
-                    if (expense.dueDay > 0)
-                      Text('Vence dia ${expense.dueDay}', style: const TextStyle(color: AppColors.textMuted, fontSize: 11)),
-                    if (!expense.isActive) ...[
-                      if (expense.dueDay > 0) const Text(' · ', style: TextStyle(color: AppColors.textMuted, fontSize: 11)),
-                      const Text('Inativa', style: TextStyle(color: AppColors.textMuted, fontSize: 11)),
-                    ],
-                    if (isPaidThisMonth) ...[
-                      if (expense.dueDay > 0) const Text(' · ', style: TextStyle(color: AppColors.textMuted, fontSize: 11)),
-                      const Text('Pago', style: TextStyle(color: AppColors.success, fontSize: 11)),
-                    ],
-                    if (expense.isOnCard) const Text(' · no cartão', style: TextStyle(color: AppColors.textMuted, fontSize: 11)),
-                  ],
-                ),
-              ],
-            ),
-            ),
-          ),
-          Text(fmt.format(expense.amount),
-              style: TextStyle(
-                  color: isPaidThisMonth ? AppColors.textMuted : (expense.isActive ? AppColors.danger : AppColors.textMuted),
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  decoration: isPaidThisMonth ? TextDecoration.lineThrough : null)),
-          const SizedBox(width: 8),
-          // Active/inactive toggle
-          GestureDetector(
-            onTap: () => ref.read(fixedExpenseProvider.notifier).toggle(expense.id),
-            child: Icon(
-              expense.isActive ? Icons.visibility_rounded : Icons.visibility_off_rounded,
-              color: expense.isActive ? AppColors.textMuted : AppColors.surfaceBorder,
-              size: 18,
-            ),
-          ),
-          const SizedBox(width: 6),
-          GestureDetector(
-            onTap: () => showDialog(
-              context: context,
-              builder: (dlg) => AlertDialog(
-                backgroundColor: AppColors.surface,
-                title: const Text('Apagar despesa fixa?', style: TextStyle(color: AppColors.textPrimary)),
-                content: Text('${expense.description} — ${fmt.format(expense.amount)}', style: const TextStyle(color: AppColors.textSecondary)),
-                actions: [
-                  TextButton(onPressed: () => Navigator.pop(dlg), child: const Text('Cancelar')),
-                  TextButton(
-                    onPressed: () {
-                      Navigator.pop(dlg);
-                      ref.read(fixedExpenseProvider.notifier).delete(expense.id);
-                    },
-                    child: const Text('Apagar', style: TextStyle(color: AppColors.danger)),
-                  ),
-                ],
-              ),
-            ),
-            child: const Icon(Icons.delete_outline_rounded, color: AppColors.textMuted, size: 18),
+            itemBuilder: (_) => [
+              if (expense.isActive)
+                PopupMenuItem(value: 'paid', child: Text(isPaidThisMonth ? 'Desmarcar pagamento' : 'Marcar como paga')),
+              const PopupMenuItem(value: 'edit', child: Text('Editar')),
+              PopupMenuItem(value: 'pause', child: Text(expense.isActive ? 'Pausar' : 'Reativar')),
+              const PopupMenuItem(value: 'delete', child: Text('Apagar', style: TextStyle(color: AppColors.danger))),
+            ],
           ),
         ],
       ),
@@ -923,107 +876,119 @@ class _ReceivablesTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Column(
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final monthEnd = DateTime(now.year, now.month + 1, 0);
+    final pending = finance.receivables.where((r) => r.status != ReceivableStatus.received).toList()
+      ..sort((a, b) => a.expectedDate.compareTo(b.expectedDate));
+    final received = finance.receivables.where((r) => r.status == ReceivableStatus.received).toList()
+      ..sort((a, b) => b.expectedDate.compareTo(a.expectedDate));
+    final overdue = pending.where((r) => r.expectedDate.isBefore(today)).toList();
+    final thisMonth = pending.where((r) => !r.expectedDate.isBefore(today) && !r.expectedDate.isAfter(monthEnd)).toList();
+    final later = pending.where((r) => r.expectedDate.isAfter(monthEnd)).toList();
+    final total = pending.fold(0.0, (s, r) => s + r.amountToReceive);
+
+    Widget group(String label, List<Receivable> items, {Color? color}) {
+      if (items.isEmpty) return const SizedBox.shrink();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          GroupLabel(label, trailing: fmt.format(items.fold(0.0, (s, r) => s + r.amountToReceive)), color: color),
+          Panel(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+            child: Column(
+              children: [
+                for (var i = 0; i < items.length; i++) ...[
+                  if (i > 0) const Divider(height: 1),
+                  _row(context, ref, items[i], today),
+                ],
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.sm, AppSpace.gutter, 32),
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-          child: GestureDetector(
-            onTap: () => _showAddReceivable(context, ref),
-            child: Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: AppColors.success.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.success.withOpacity(0.3), width: 0.5),
-              ),
-              child: const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.add_rounded, color: AppColors.success, size: 18),
-                  SizedBox(width: 8),
-                  Text('Adicionar recebimento futuro', style: TextStyle(color: AppColors.success, fontSize: 14, fontWeight: FontWeight.w500)),
+                  Text('PENDENTE', style: AppText.label()),
+                  const SizedBox(height: 2),
+                  Text(fmt.format(total), style: AppText.money(20, color: AppColors.accent)),
                 ],
               ),
             ),
+            PillButton(
+              label: 'Adicionar',
+              icon: Icons.add_rounded,
+              primary: false,
+              color: AppColors.accent,
+              onTap: () => _showAddReceivable(context, ref),
+            ),
+          ],
+        ),
+        if (finance.receivables.isEmpty)
+          const Padding(
+            padding: EdgeInsets.only(top: 40),
+            child: EmptyState(
+              icon: Icons.south_west_rounded,
+              title: 'Nada a receber cadastrado',
+              hint: 'Cadastre salários, freelas e pagamentos que vão entrar para o app planejar o mês.',
+            ),
           ),
-        ),
-        Expanded(
-          child: finance.receivables.isEmpty
-              ? const Center(
-                  child: Text('Nenhum recebimento cadastrado', style: TextStyle(color: AppColors.textSecondary, fontSize: 14)),
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  itemCount: finance.receivables.length,
-                  itemBuilder: (context, i) {
-                    final r = finance.receivables[i];
-                    final received = r.status == ReceivableStatus.received;
-                    return Container(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: AppColors.surface,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 38, height: 38,
-                            decoration: BoxDecoration(
-                              color: (received ? AppColors.textMuted : AppColors.success).withOpacity(0.15),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Icon(
-                              received ? Icons.check_rounded : Icons.schedule_rounded,
-                              color: received ? AppColors.textMuted : AppColors.success,
-                              size: 18,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(r.description,
-                                    style: TextStyle(
-                                        color: received ? AppColors.textMuted : AppColors.textPrimary,
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w500,
-                                        decoration: received ? TextDecoration.lineThrough : null)),
-                                Text(DateFormat('dd/MM/yyyy').format(r.expectedDate), style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
-                              ],
-                            ),
-                          ),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Text(fmt.format(r.amountToReceive),
-                                  style: TextStyle(color: received ? AppColors.textMuted : AppColors.success, fontSize: 14, fontWeight: FontWeight.w600)),
-                              if (received)
-                                GestureDetector(
-                                  onTap: () => _confirmUndo(context, ref, r),
-                                  child: const Text('Desfazer', style: TextStyle(color: AppColors.textMuted, fontSize: 11)),
-                                )
-                              else
-                                GestureDetector(
-                                  onTap: () => _confirmReceived(context, ref, r),
-                                  child: const Text('Recebido', style: TextStyle(color: AppColors.success, fontSize: 11, fontWeight: FontWeight.w600)),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(width: 8),
-                          GestureDetector(
-                            onTap: () => _confirmDelete(context, ref, r),
-                            child: const Icon(Icons.delete_outline_rounded, color: AppColors.textMuted, size: 18),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-        ),
+        group('Atrasados', overdue, color: AppColors.danger),
+        group('Este mês', thisMonth),
+        group('Próximos meses', later),
+        group('Recebidos', received.take(10).toList(), color: AppColors.success),
       ],
+    );
+  }
+
+  Widget _row(BuildContext context, WidgetRef ref, Receivable r, DateTime today) {
+    final received = r.status == ReceivableStatus.received;
+    final d = DateTime(r.expectedDate.year, r.expectedDate.month, r.expectedDate.day);
+    final days = d.difference(today).inDays;
+    final tone = received ? Tone.good : days < 0 ? Tone.bad : days <= 3 ? Tone.warn : Tone.neutral;
+    final detail = received
+        ? 'Recebido'
+        : days < 0
+            ? 'Atrasado ${-days} dia${days == -1 ? '' : 's'}'
+            : days == 0
+                ? 'Previsto para hoje'
+                : 'Em $days dia${days == 1 ? '' : 's'}';
+    return ListRow(
+      onTap: () => received ? _confirmUndo(context, ref, r) : _confirmReceived(context, ref, r),
+      leading: DateTile(date: r.expectedDate, tone: received ? Tone.neutral : tone),
+      title: r.description,
+      muted: received,
+      detail: detail,
+      detailColor: tone == Tone.neutral ? null : toneColor(tone),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(fmt.format(r.amountToReceive),
+              style: AppText.figure(size: 14, color: received ? AppColors.textMuted : AppColors.accent)),
+          PopupMenuButton<String>(
+            tooltip: 'Opções',
+            icon: const Icon(Icons.more_vert_rounded, size: 18, color: AppColors.textMuted),
+            color: AppColors.surfaceLight,
+            onSelected: (v) {
+              if (v == 'toggle') received ? _confirmUndo(context, ref, r) : _confirmReceived(context, ref, r);
+              if (v == 'delete') _confirmDelete(context, ref, r);
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(value: 'toggle', child: Text(received ? 'Desfazer recebimento' : 'Marcar como recebido')),
+              const PopupMenuItem(value: 'delete', child: Text('Apagar', style: TextStyle(color: AppColors.danger))),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -1115,7 +1080,7 @@ class _ReceivablesTab extends ConsumerWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) => Padding(
           padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
@@ -1123,8 +1088,7 @@ class _ReceivablesTab extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Recebimento futuro', style: TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 16),
+              const SheetTitle('Recebimento futuro', subtitle: 'Dinheiro que vai entrar: salário, freela, aluguel'),
               TextField(
                 controller: descCtrl,
                 style: const TextStyle(color: AppColors.textPrimary),
@@ -1158,7 +1122,7 @@ class _ReceivablesTab extends ConsumerWidget {
                   decoration: BoxDecoration(
                     color: AppColors.surfaceLight,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
+                    border: Border.all(color: AppColors.surfaceBorder),
                   ),
                   child: Row(
                     children: [

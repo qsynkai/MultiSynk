@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 import '../theme/app_theme.dart';
+import '../widgets/ui.dart';
 import '../providers/task_provider.dart';
 import '../providers/shopping_provider.dart';
 import '../models/task.dart';
@@ -43,93 +44,39 @@ class _TasksScreenState extends ConsumerState<TasksScreen> with SingleTickerProv
       body: SafeArea(
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            ScreenHeader(
+              title: isTasksTab ? 'Tarefas' : 'Compras',
+              subtitle: isTasksTab
+                  ? '${taskState.pendingTasks.length} pendente${taskState.pendingTasks.length == 1 ? '' : 's'} · ordem da IA'
+                  : '${shopState.pendingItems.length} ite${shopState.pendingItems.length == 1 ? 'm' : 'ns'} na lista',
+              action: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        isTasksTab ? 'Tarefas' : 'Lista de Compras',
-                        style: AppText.title(),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        isTasksTab ? 'Organizado pela IA' : 'IA prioriza o que é urgente',
-                        style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
-                      ),
-                    ],
-                  ),
-                  Row(
-                    children: [
-                      // Botão IA
-                      if (isTasksTab && taskState.pendingTasks.isNotEmpty)
-                        _AIButton(
-                          isAnalyzing: taskState.isAnalyzing,
-                          onTap: () => ref.read(taskProvider.notifier).analyzeWithAI(),
-                        )
-                      else if (!isTasksTab && shopState.pendingItems.isNotEmpty)
-                        _AIButton(
-                          isAnalyzing: shopState.isAnalyzing,
-                          onTap: () => ref.read(shoppingProvider.notifier).analyzeWithAI(),
-                        ),
-                      const SizedBox(width: 8),
-                      // Botão Novo
-                      GestureDetector(
-                        onTap: () => isTasksTab
-                            ? _showAddTask(context)
-                            : _showAddItem(context),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                          decoration: BoxDecoration(
-                            color: AppColors.primary,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.add, color: Colors.white, size: 16),
-                              SizedBox(width: 4),
-                              Text('Novo', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w500)),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
+                  if (isTasksTab && taskState.pendingTasks.isNotEmpty)
+                    _AIButton(
+                      isAnalyzing: taskState.isAnalyzing,
+                      onTap: () => ref.read(taskProvider.notifier).analyzeWithAI(),
+                    )
+                  else if (!isTasksTab && shopState.pendingItems.isNotEmpty)
+                    _AIButton(
+                      isAnalyzing: shopState.isAnalyzing,
+                      onTap: () => ref.read(shoppingProvider.notifier).analyzeWithAI(),
+                    ),
+                  const SizedBox(width: AppSpace.sm),
+                  PillButton(
+                    label: 'Novo',
+                    icon: Icons.add_rounded,
+                    onTap: () => isTasksTab ? _showAddTask(context) : _showAddItem(context),
                   ),
                 ],
               ),
             ),
-
-            const SizedBox(height: 14),
-
-            Container(
-              margin: const EdgeInsets.symmetric(horizontal: 20),
-              padding: const EdgeInsets.all(3),
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
-              ),
-              child: TabBar(
-                controller: _tab,
-                indicator: BoxDecoration(color: AppColors.surfaceLight, borderRadius: BorderRadius.circular(9)),
-                indicatorSize: TabBarIndicatorSize.tab,
-                dividerColor: Colors.transparent,
-                labelColor: AppColors.textPrimary,
-                unselectedLabelColor: AppColors.textMuted,
-                labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-                tabs: [
-                  Tab(text: 'Tarefas${taskState.pendingTasks.isNotEmpty ? " (${taskState.pendingTasks.length})" : ""}'),
-                  Tab(text: 'Compras${shopState.pendingItems.isNotEmpty ? " (${shopState.pendingItems.length})" : ""}'),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 12),
-
+            const SizedBox(height: AppSpace.lg),
+            SegmentedTabs(controller: _tab, labels: [
+              'Tarefas${taskState.pendingTasks.isNotEmpty ? ' · ${taskState.pendingTasks.length}' : ''}',
+              'Compras${shopState.pendingItems.isNotEmpty ? ' · ${shopState.pendingItems.length}' : ''}',
+            ]),
+            const SizedBox(height: AppSpace.sm),
             Expanded(
               child: TabBarView(
                 controller: _tab,
@@ -154,7 +101,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> with SingleTickerProv
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) => Padding(
           padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
@@ -162,8 +109,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> with SingleTickerProv
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Nova tarefa', style: TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 16),
+              const SheetTitle('Nova tarefa'),
               TextField(
                 controller: titleCtrl,
                 style: const TextStyle(color: AppColors.textPrimary),
@@ -240,7 +186,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> with SingleTickerProv
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) => SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
@@ -248,8 +194,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> with SingleTickerProv
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Adicionar item', style: TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 16),
+              const SheetTitle('Adicionar item'),
               TextField(
                 controller: descCtrl,
                 style: const TextStyle(color: AppColors.textPrimary),
@@ -344,28 +289,20 @@ class _AIButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: isAnalyzing ? null : onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: AppColors.primary.withOpacity(isAnalyzing ? 0.1 : 0.15),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: AppColors.primary.withOpacity(0.3)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (isAnalyzing)
-              const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary))
-            else
-              const Icon(Icons.auto_awesome_rounded, color: AppColors.primary, size: 14),
-            const SizedBox(width: 6),
-            Text(
-              isAnalyzing ? 'Analisando...' : 'Analisar IA',
-              style: const TextStyle(color: AppColors.primary, fontSize: 12, fontWeight: FontWeight.w500),
-            ),
-          ],
+    return Tooltip(
+      message: 'Pedir para a IA ordenar por prioridade',
+      child: Material(
+        color: AppColors.primary.withOpacity(0.12),
+        shape: StadiumBorder(side: BorderSide(color: AppColors.primary.withOpacity(0.35))),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: isAnalyzing ? null : onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(9),
+            child: isAnalyzing
+                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.auto_awesome_rounded, color: AppColors.primaryLight, size: 16),
+          ),
         ),
       ),
     );
@@ -379,27 +316,48 @@ class _TasksTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (state.isLoading) return const Center(child: CircularProgressIndicator(color: AppColors.primary));
-    if (state.pendingTasks.isEmpty) return _EmptyState(label: 'Mente livre!', sublabel: 'Nenhuma tarefa pendente.', icon: Icons.check_circle_outline_rounded, onAdd: onAdd);
+    if (state.isLoading) return const Center(child: CircularProgressIndicator());
+    if (state.pendingTasks.isEmpty && state.doneTasks.isEmpty) {
+      return _EmptyState(label: 'Mente livre!', sublabel: 'Nenhuma tarefa pendente.', icon: Icons.check_circle_outline_rounded, onAdd: onAdd);
+    }
+    const order = [
+      (TaskPriority.urgent, 'Urgente', AppColors.danger),
+      (TaskPriority.high, 'Alta prioridade', AppColors.warning),
+      (TaskPriority.medium, 'Média', AppColors.primaryLight),
+      (TaskPriority.low, 'Baixa', AppColors.textMuted),
+      (TaskPriority.none, 'Sem prioridade', AppColors.textMuted),
+    ];
 
-    return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      itemCount: state.pendingTasks.length + (state.doneTasks.isNotEmpty ? 1 : 0),
-      itemBuilder: (context, i) {
-        if (i < state.pendingTasks.length) {
-          return Padding(padding: const EdgeInsets.only(bottom: 8), child: _TaskTile(task: state.pendingTasks[i]));
-        }
-        return Column(
+    Widget group(String label, List<Task> items, {Color? color}) => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 8),
-              child: Text('Concluídas', style: TextStyle(color: AppColors.textMuted, fontSize: 12, fontWeight: FontWeight.w500)),
+            GroupLabel(label, trailing: '${items.length}', color: color),
+            Panel(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+              child: Column(children: [
+                for (var i = 0; i < items.length; i++) ...[
+                  if (i > 0) const Divider(height: 1),
+                  _TaskTile(task: items[i]),
+                ],
+              ]),
             ),
-            ...state.doneTasks.map((t) => Padding(padding: const EdgeInsets.only(bottom: 8), child: _TaskTile(task: t))),
           ],
         );
-      },
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(AppSpace.gutter, 0, AppSpace.gutter, 32),
+      children: [
+        if (state.pendingTasks.isEmpty)
+          const Padding(
+            padding: EdgeInsets.only(top: 24),
+            child: EmptyState(icon: Icons.check_circle_outline_rounded, title: 'Mente livre!', hint: 'Tudo concluído por aqui.'),
+          ),
+        for (final (prio, label, color) in order)
+          if (state.pendingTasks.any((t) => t.effectivePriority == prio))
+            group(label, state.pendingTasks.where((t) => t.effectivePriority == prio).toList(),
+                color: prio == TaskPriority.urgent || prio == TaskPriority.high ? color : null),
+        if (state.doneTasks.isNotEmpty) group('Concluídas', state.doneTasks, color: AppColors.success),
+      ],
     );
   }
 }
@@ -423,81 +381,61 @@ class _ShoppingTab extends ConsumerWidget {
       );
     }
 
-    return Column(
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.sm, AppSpace.gutter, 32),
       children: [
-        // Banner total estimado + IA
-        if (state.pendingItems.isNotEmpty && state.totalEstimated > 0)
+        if (state.pendingItems.isNotEmpty)
+          StatRow(stats: [
+            StatTile(label: 'Itens', value: '${state.pendingItems.length}'),
+            StatTile(
+              label: 'Estimado',
+              value: state.totalEstimated > 0 ? '~${fmt.format(state.totalEstimated)}' : '—',
+              caption: state.totalEstimated > 0 ? null : 'informe preços',
+            ),
+          ]),
+        if (state.pendingItems.any((i) => i.aiPriority != null))
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.shopping_bag_outlined, color: AppColors.textSecondary, size: 16),
-                  const SizedBox(width: 8),
-                  Text('${state.pendingItems.length} itens · ', style: const TextStyle(color: AppColors.textSecondary, fontSize: 13)),
-                  Text('~${fmt.format(state.totalEstimated)}', style: const TextStyle(color: AppColors.textPrimary, fontSize: 13, fontWeight: FontWeight.w600)),
-                ],
-              ),
+            padding: const EdgeInsets.only(top: AppSpace.md),
+            child: Row(
+              children: [
+                const Icon(Icons.auto_awesome_rounded, color: AppColors.primaryLight, size: 14),
+                const SizedBox(width: 6),
+                Text('A IA ordenou por prioridade real de compra.', style: AppText.body(size: 12, color: AppColors.primaryLight)),
+              ],
             ),
           ),
-
-        // Lista
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            children: [
-              if (state.pendingItems.any((i) => i.aiPriority != null))
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: AppColors.primary.withOpacity(0.2), width: 0.5),
-                    ),
-                    child: const Row(
-                      children: [
-                        Icon(Icons.auto_awesome_rounded, color: AppColors.primary, size: 14),
-                        SizedBox(width: 8),
-                        Expanded(child: Text('IA ordenou por prioridade real de compra.', style: TextStyle(color: AppColors.primary, fontSize: 12))),
-                      ],
-                    ),
-                  ),
-                ),
-              ...state.pendingItems.map((item) => Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: _ShoppingTile(item: item),
-              )),
-              if (state.purchasedItems.isNotEmpty) ...[
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 8),
-                      child: Text('Comprados', style: TextStyle(color: AppColors.textMuted, fontSize: 12, fontWeight: FontWeight.w500)),
-                    ),
-                    GestureDetector(
-                      onTap: () => ref.read(shoppingProvider.notifier).clearPurchased(),
-                      child: const Text('Limpar', style: TextStyle(color: AppColors.danger, fontSize: 12)),
-                    ),
-                  ],
-                ),
-                ...state.purchasedItems.map((item) => Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: _ShoppingTile(item: item),
-                )),
+        if (state.pendingItems.isNotEmpty) ...[
+          const GroupLabel('Para comprar'),
+          Panel(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+            child: Column(children: [
+              for (var i = 0; i < state.pendingItems.length; i++) ...[
+                if (i > 0) const Divider(height: 1),
+                _ShoppingTile(item: state.pendingItems[i]),
               ],
-              const SizedBox(height: 24),
+            ]),
+          ),
+        ],
+        if (state.purchasedItems.isNotEmpty) ...[
+          Row(
+            children: [
+              const Expanded(child: GroupLabel('Comprados', color: AppColors.success)),
+              TextButton(
+                onPressed: () => ref.read(shoppingProvider.notifier).clearPurchased(),
+                child: const Text('Limpar', style: TextStyle(color: AppColors.danger)),
+              ),
             ],
           ),
-        ),
+          Panel(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+            child: Column(children: [
+              for (var i = 0; i < state.purchasedItems.length; i++) ...[
+                if (i > 0) const Divider(height: 1),
+                _ShoppingTile(item: state.purchasedItems[i]),
+              ],
+            ]),
+          ),
+        ],
       ],
     );
   }
@@ -534,87 +472,74 @@ class _ShoppingTile extends ConsumerWidget {
       ShoppingCategory.outro       => Icons.shopping_bag_outlined,
     };
 
+    final tone = switch (item.effectivePriority) {
+      ShoppingPriority.urgent => Tone.bad,
+      ShoppingPriority.high => Tone.warn,
+      ShoppingPriority.medium => Tone.accent,
+      _ => Tone.neutral,
+    };
     return Dismissible(
       key: Key(item.id),
       direction: DismissDirection.endToStart,
       background: Container(
         alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 20),
-        decoration: BoxDecoration(color: AppColors.danger.withOpacity(0.2), borderRadius: BorderRadius.circular(12)),
+        padding: const EdgeInsets.only(right: 16),
         child: const Icon(Icons.delete_outline_rounded, color: AppColors.danger),
       ),
       onDismissed: (_) => ref.read(shoppingProvider.notifier).delete(item.id),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: item.isPurchased ? AppColors.surfaceLight.withOpacity(0.5) : AppColors.surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      child: ListRow(
+        onTap: () => ref.read(shoppingProvider.notifier).togglePurchased(item),
+        muted: item.isPurchased,
+        leading: _CheckCircle(done: item.isPurchased, color: priorityColor),
+        title: item.quantity > 1 ? '${item.description} ×${item.quantity}' : item.description,
+        detail: item.aiReason ?? _catLabel(item.category),
+        detailColor: item.aiReason != null ? AppColors.primaryLight : null,
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            GestureDetector(
-              onTap: () => ref.read(shoppingProvider.notifier).togglePurchased(item),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                width: 24, height: 24,
-                decoration: BoxDecoration(
-                  color: item.isPurchased ? AppColors.success : Colors.transparent,
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: item.isPurchased ? AppColors.success : AppColors.surfaceBorder, width: 1.5),
-                ),
-                child: item.isPurchased ? const Icon(Icons.check_rounded, size: 14, color: Colors.white) : null,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    item.quantity > 1 ? '${item.description} ×${item.quantity}' : item.description,
-                    style: TextStyle(
-                      color: item.isPurchased ? AppColors.textMuted : AppColors.textPrimary,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                      decoration: item.isPurchased ? TextDecoration.lineThrough : null,
-                    ),
-                  ),
-                  if (item.aiReason != null) ...[
-                    const SizedBox(height: 3),
-                    Row(
-                      children: [
-                        const Icon(Icons.auto_awesome_rounded, size: 11, color: AppColors.primary),
-                        const SizedBox(width: 4),
-                        Expanded(child: Text(item.aiReason!, style: const TextStyle(color: AppColors.primary, fontSize: 11))),
-                      ],
-                    ),
-                  ],
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      Icon(catIcon, size: 12, color: AppColors.textMuted),
-                      const SizedBox(width: 4),
-                      if (priorityLabel != null && !item.isPurchased)
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(color: priorityColor.withOpacity(0.12), borderRadius: BorderRadius.circular(10)),
-                          child: Text(priorityLabel, style: TextStyle(color: priorityColor, fontSize: 10, fontWeight: FontWeight.w600)),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
+            if (priorityLabel != null && !item.isPurchased) ...[
+              StatusChip(label: priorityLabel, tone: tone),
+              const SizedBox(width: AppSpace.sm),
+            ],
             if (item.estimatedPrice != null && !item.isPurchased)
-              Text(
-                fmt.format(item.estimatedPrice! * item.quantity),
-                style: const TextStyle(color: AppColors.textSecondary, fontSize: 13, fontWeight: FontWeight.w500),
-              ),
+              Text(fmt.format(item.estimatedPrice! * item.quantity), style: AppText.figure(size: 13, color: AppColors.textSecondary))
+            else
+              Icon(catIcon, size: 16, color: AppColors.textMuted),
           ],
         ),
       ),
+    );
+  }
+
+  static String _catLabel(ShoppingCategory c) => switch (c) {
+        ShoppingCategory.alimentacao => 'Alimentação',
+        ShoppingCategory.limpeza => 'Limpeza',
+        ShoppingCategory.higiene => 'Higiene',
+        ShoppingCategory.eletronico => 'Eletrônico',
+        ShoppingCategory.roupa => 'Roupa',
+        ShoppingCategory.farmacia => 'Farmácia',
+        ShoppingCategory.outro => 'Outro',
+      };
+}
+
+/// Round check used by tasks and shopping rows.
+class _CheckCircle extends StatelessWidget {
+  final bool done;
+  final Color color;
+  const _CheckCircle({required this.done, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      width: 26,
+      height: 26,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: done ? AppColors.success : Colors.transparent,
+        border: Border.all(color: done ? AppColors.success : color, width: 2),
+      ),
+      child: done ? const Icon(Icons.check_rounded, size: 16, color: Color(0xFF0D1114)) : null,
     );
   }
 }
@@ -648,80 +573,50 @@ class _TaskTile extends ConsumerWidget {
       TaskCategory.other     => Icons.more_horiz_rounded,
     };
 
+    final tone = switch (task.effectivePriority) {
+      TaskPriority.urgent => Tone.bad,
+      TaskPriority.high => Tone.warn,
+      TaskPriority.medium => Tone.accent,
+      _ => Tone.neutral,
+    };
+    final now = DateTime.now();
+    String? due;
+    Color? dueColor;
+    if (task.dueDate != null && !task.isDone) {
+      final d = DateTime(task.dueDate!.year, task.dueDate!.month, task.dueDate!.day);
+      final days = d.difference(DateTime(now.year, now.month, now.day)).inDays;
+      due = days < 0 ? 'Atrasada ${-days}d' : days == 0 ? 'Hoje' : days == 1 ? 'Amanhã' : 'até ${DateFormat('dd/MM').format(d)}';
+      dueColor = days <= 1 ? AppColors.danger : days <= 7 ? AppColors.warning : null;
+    }
+    final detail = [
+      if (due != null) due,
+      task.aiReason ?? task.description ?? '',
+    ].where((e) => e.isNotEmpty).join(' · ');
+
     return Dismissible(
       key: Key(task.id),
       direction: DismissDirection.endToStart,
       background: Container(
         alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 20),
-        decoration: BoxDecoration(color: AppColors.danger.withOpacity(0.2), borderRadius: BorderRadius.circular(12)),
+        padding: const EdgeInsets.only(right: 16),
         child: const Icon(Icons.delete_outline_rounded, color: AppColors.danger),
       ),
       onDismissed: (_) => ref.read(taskProvider.notifier).deleteTask(task.id),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: task.isDone ? AppColors.surfaceLight.withOpacity(0.5) : AppColors.surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      child: ListRow(
+        onTap: () => ref.read(taskProvider.notifier).toggleDone(task),
+        muted: task.isDone,
+        leading: _CheckCircle(done: task.isDone, color: priorityColor),
+        title: task.title,
+        detail: detail.isEmpty ? null : detail,
+        detailColor: dueColor ?? (task.aiReason != null ? AppColors.primaryLight : null),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            GestureDetector(
-              onTap: () => ref.read(taskProvider.notifier).toggleDone(task),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                width: 24, height: 24,
-                decoration: BoxDecoration(
-                  color: task.isDone ? AppColors.success : Colors.transparent,
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: task.isDone ? AppColors.success : AppColors.surfaceBorder, width: 1.5),
-                ),
-                child: task.isDone ? const Icon(Icons.check_rounded, size: 14, color: Colors.white) : null,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(task.title,
-                      style: TextStyle(
-                        color: task.isDone ? AppColors.textMuted : AppColors.textPrimary,
-                        fontSize: 14, fontWeight: FontWeight.w500,
-                        decoration: task.isDone ? TextDecoration.lineThrough : null,
-                      )),
-                  if (task.aiReason != null) ...[
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        const Icon(Icons.auto_awesome_rounded, size: 11, color: AppColors.primary),
-                        const SizedBox(width: 4),
-                        Expanded(child: Text(task.aiReason!, style: const TextStyle(color: AppColors.primary, fontSize: 11))),
-                      ],
-                    ),
-                  ],
-                  if (task.description != null) ...[
-                    const SizedBox(height: 4),
-                    Text(task.description!, style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
-                  ],
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      Icon(categoryIcon, size: 12, color: AppColors.textMuted),
-                      const SizedBox(width: 4),
-                      if (priorityLabel != null && !task.isDone)
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(color: priorityColor.withOpacity(0.12), borderRadius: BorderRadius.circular(10)),
-                          child: Text(priorityLabel, style: TextStyle(color: priorityColor, fontSize: 10, fontWeight: FontWeight.w600)),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
+            if (priorityLabel != null && !task.isDone) ...[
+              StatusChip(label: priorityLabel, tone: tone),
+              const SizedBox(width: AppSpace.sm),
+            ],
+            Icon(categoryIcon, size: 16, color: AppColors.textMuted),
           ],
         ),
       ),
@@ -738,25 +633,12 @@ class _EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 80, height: 80,
-            decoration: BoxDecoration(color: AppColors.primary.withOpacity(0.1), shape: BoxShape.circle),
-            child: Icon(icon, color: AppColors.primary, size: 40),
-          ),
-          const SizedBox(height: 16),
-          Text(label, style: const TextStyle(color: AppColors.textPrimary, fontSize: 18, fontWeight: FontWeight.w600)),
-          const SizedBox(height: 8),
-          Text(sublabel, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.textSecondary, fontSize: 14, height: 1.5)),
-          if (onAdd != null) ...[
-            const SizedBox(height: 24),
-            ElevatedButton.icon(onPressed: onAdd, icon: const Icon(Icons.add), label: const Text('Adicionar')),
-          ],
-        ],
-      ),
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        EmptyState(icon: icon, title: label, hint: sublabel),
+        if (onAdd != null) PillButton(label: 'Adicionar', icon: Icons.add_rounded, onTap: onAdd),
+      ],
     );
   }
 }

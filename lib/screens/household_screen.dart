@@ -5,6 +5,7 @@ import '../services/household_service.dart';
 import '../services/supabase_service.dart';
 import '../services/sync_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/ui.dart';
 
 class HouseholdScreen extends StatefulWidget {
   const HouseholdScreen({super.key});
@@ -93,7 +94,7 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
     final h = _household;
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(backgroundColor: AppColors.surface, title: const Text('Nossa casa')),
+      appBar: AppBar(title: const Text('Nossa casa')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
@@ -110,13 +111,13 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text('CÓDIGO DE CONVITE',
-                              style: TextStyle(color: AppColors.textMuted, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1)),
+                              style: TextStyle(color: AppColors.textMuted, fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: 0.9)),
                           const SizedBox(height: 8),
                           Row(
                             children: [
                               Expanded(
                                 child: SelectableText(h.inviteCode,
-                                    style: const TextStyle(color: AppColors.textPrimary, fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: 4)),
+                                    style: AppText.money(28, weight: FontWeight.w700).copyWith(letterSpacing: 4)),
                               ),
                               IconButton(
                                 tooltip: 'Copiar código',
@@ -163,7 +164,7 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         const Text('ENTRAR NA CASA DE OUTRA PESSOA',
-                            style: TextStyle(color: AppColors.textMuted, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1)),
+                            style: TextStyle(color: AppColors.textMuted, fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: 0.9)),
                         const SizedBox(height: 8),
                         TextField(
                           controller: _codeCtrl,
@@ -182,7 +183,7 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
                   ),
                   if (_error != null) ...[
                     const SizedBox(height: 12),
-                    Text(_error!, style: const TextStyle(color: Colors.redAccent)),
+                    Text(_error!, style: const TextStyle(color: AppColors.danger)),
                   ],
                   const SizedBox(height: 16),
                   ValueListenableBuilder<SyncState>(
@@ -196,7 +197,7 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
                             SyncState.error => Icons.error_outline_rounded,
                             SyncState.idle => Icons.cloud_done_rounded,
                           },
-                          color: s == SyncState.error ? Colors.redAccent : AppColors.primary,
+                          color: s == SyncState.error ? AppColors.danger : AppColors.primary,
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -226,13 +227,5 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
     );
   }
 
-  Widget _card({required Widget child}) => Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
-        ),
-        child: child,
-      );
+  Widget _card({required Widget child}) => Panel(child: child);
 }

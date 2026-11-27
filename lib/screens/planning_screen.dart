@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 import '../theme/app_theme.dart';
+import '../models/fixed_expense.dart';
+import '../widgets/ui.dart';
 import '../providers/finance_provider.dart';
 import '../providers/fixed_expense_provider.dart';
 import '../providers/payment_card_provider.dart';
@@ -57,10 +59,6 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
     final year = _selectedMonth.year;
     final month = _selectedMonth.month;
 
-    // Transactions for selected month
-    final monthTransactions = finance.transactions
-        .where((t) => t.date.year == year && t.date.month == month)
-        .toList();
 
     // Receivables for selected month
     final monthReceivables = finance.receivables
@@ -86,290 +84,249 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
     final monthLabel = DateFormat('MMMM yyyy', 'pt_BR').format(_selectedMonth);
     final isCurrentMonth = !_isFuture && !_isPast;
 
+    final (String stateLabel, Tone stateTone) =
+        isCurrentMonth ? ('Mês atual', Tone.accent) : _isFuture ? ('Planejado', Tone.info) : ('Histórico', Tone.neutral);
+    final income = budget.monthIncome + budget.receivablesDue;
+
+    void toggleFixed(String id, bool paid) {
+      final n = ref.read(fixedExpenseProvider.notifier);
+      paid ? n.unmarkPaid(id, year, month) : n.markPaid(id, year, month);
+    }
+
+    Widget fixedRow(FixedExpense fe) {
+      final paid = fixedState.isPaid(fe.id, year, month);
+      return _PlanRow(
+        badge: _DayBadge(day: fe.dueDay, done: paid),
+        title: fe.description,
+        detail: paid ? 'Paga' : 'Vence dia ${fe.dueDay}${fe.isOnCard ? ' · no cartão' : ''}',
+        detailColor: paid ? AppColors.success : null,
+        amount: fmt.format(fe.amount),
+        done: paid,
+        onTap: () => toggleFixed(fe.id, paid),
+      );
+    }
+
+    final personalPaid = fixedState.personalExpenses.where((fe) => fixedState.isPaid(fe.id, year, month)).length;
+    final studioPaid = fixedState.studioExpenses.where((fe) => fixedState.isPaid(fe.id, year, month)).length;
+    final bills = [for (final c in cardState.cards) cardBill(c, finance.transactions, cardState.billPayments, year, month)];
+    final billsPaid = bills.where((b) => b.isPaid).length;
+    final receivedCount = monthReceivables.where((r) => r.status == ReceivableStatus.received).length;
+
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
-        child: Column(
+        child: ListView(
+          padding: const EdgeInsets.only(bottom: 40),
           children: [
-            // ── Header ──────────────────────────────────────────────
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
-              child: Row(
-                children: [
-                  const Icon(Icons.calendar_month_rounded, color: AppColors.primary, size: 22),
-                  const SizedBox(width: 10),
-                  Text('Planejamento', style: AppText.title()),
-                ],
-              ),
-            ),
+            const ScreenHeader(title: 'Planejar', subtitle: 'O mês inteiro de contas, recebimentos e faturas'),
 
             // ── Month navigator ──────────────────────────────────────
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-              child: Row(
-                children: [
-                  GestureDetector(
-                    onTap: _prevMonth,
-                    child: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceLight,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(Icons.chevron_left_rounded, color: AppColors.textSecondary, size: 20),
+              padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.lg, AppSpace.gutter, 0),
+              child: Panel(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                child: Row(
+                  children: [
+                    IconButton(
+                      tooltip: 'Mês anterior',
+                      onPressed: _prevMonth,
+                      icon: const Icon(Icons.chevron_left_rounded, color: AppColors.textSecondary),
                     ),
-                  ),
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () {
-                        final now = DateTime.now();
-                        setState(() => _selectedMonth = DateTime(now.year, now.month));
-                      },
-                      child: Column(
-                        children: [
-                          Text(
-                            monthLabel,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w600),
+                    Expanded(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(AppRadius.control),
+                        onTap: () {
+                          final now = DateTime.now();
+                          setState(() => _selectedMonth = DateTime(now.year, now.month));
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Column(
+                            children: [
+                              Text(monthLabel[0].toUpperCase() + monthLabel.substring(1),
+                                  textAlign: TextAlign.center, style: AppText.title(size: 18)),
+                              const SizedBox(height: 4),
+                              StatusChip(label: stateLabel, tone: stateTone),
+                            ],
                           ),
-                          if (isCurrentMonth)
-                            const Text('Mês atual', style: TextStyle(color: AppColors.primary, fontSize: 11)),
-                          if (_isFuture)
-                            const Text('Planejado', style: TextStyle(color: AppColors.accent, fontSize: 11)),
-                          if (_isPast)
-                            const Text('Histórico', style: TextStyle(color: AppColors.textMuted, fontSize: 11)),
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Próximo mês',
+                      onPressed: _nextMonth,
+                      icon: const Icon(Icons.chevron_right_rounded, color: AppColors.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+            // ── Summary ──────────────────────────────────────────────
+            Padding(
+              padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.md, AppSpace.gutter, 0),
+              child: StatRow(stats: [
+                StatTile(label: 'Receita', value: fmt.format(income), color: AppColors.success),
+                StatTile(label: 'Gastos', value: fmt.format(budget.monthExpenses)),
+                StatTile(
+                  label: 'Saldo',
+                  value: '${budget.available < 0 ? '−' : ''}${fmt.format(budget.available.abs())}',
+                  color: budget.available >= 0 ? AppColors.primaryLight : AppColors.danger,
+                  caption: _isFuture ? 'projetado' : null,
+                ),
+              ]),
+            ),
+
+            // ── Fixas ────────────────────────────────────────────────
+            _PlanSection(
+              icon: Icons.repeat_rounded,
+              iconColor: AppColors.warning,
+              title: 'Despesas fixas',
+              progress: fixedState.personalExpenses.isEmpty ? null : personalPaid / fixedState.personalExpenses.length,
+              subtitle: fixedState.personalExpenses.isEmpty
+                  ? 'Nenhuma cadastrada'
+                  : '$personalPaid de ${fixedState.personalExpenses.length} pagas · toque para marcar',
+              children: [for (final fe in fixedState.personalExpenses..sort((a, b) => a.dueDay.compareTo(b.dueDay))) fixedRow(fe)],
+            ),
+
+            // ── A receber ────────────────────────────────────────────
+            _PlanSection(
+              icon: Icons.south_west_rounded,
+              iconColor: AppColors.accent,
+              title: 'A receber',
+              progress: monthReceivables.isEmpty ? null : receivedCount / monthReceivables.length,
+              subtitle: monthReceivables.isEmpty
+                  ? (_isFuture ? 'Planeje uma receita futura' : 'Nada previsto para este mês')
+                  : '$receivedCount de ${monthReceivables.length} recebidos',
+              action: _isFuture
+                  ? PillButton(
+                      label: 'Adicionar',
+                      icon: Icons.add_rounded,
+                      primary: false,
+                      color: AppColors.accent,
+                      onTap: () => _showAddReceivable(context, year, month),
+                    )
+                  : null,
+              children: [
+                for (final r in monthReceivables)
+                  Builder(builder: (_) {
+                    final received = r.status == ReceivableStatus.received;
+                    return _PlanRow(
+                      badge: DateTile(date: r.expectedDate, tone: received ? Tone.good : Tone.neutral),
+                      title: r.description,
+                      detail: received ? 'Recebido' : 'Previsto',
+                      detailColor: received ? AppColors.success : null,
+                      amount: fmt.format(r.expectedAmount),
+                      amountColor: AppColors.accent,
+                      done: received,
+                      onTap: received
+                          ? () => ref.read(financeProvider.notifier).unmarkReceivableReceived(r)
+                          : () => _confirmMarkReceived(context, r),
+                    );
+                  }),
+              ],
+            ),
+
+            // ── Faturas ──────────────────────────────────────────────
+            if (cardState.cards.isNotEmpty)
+              _PlanSection(
+                icon: Icons.credit_card_rounded,
+                iconColor: AppColors.primaryLight,
+                title: 'Faturas de cartão',
+                progress: bills.isEmpty ? null : billsPaid / bills.length,
+                subtitle: '$billsPaid de ${bills.length} pagas · vencendo neste mês',
+                children: [
+                  for (final bill in bills)
+                    _PlanRow(
+                      badge: DateTile(date: bill.dueDate, tone: bill.isPaid ? Tone.good : Tone.neutral),
+                      title: bill.card.lastFour != null ? '${bill.card.name} •• ${bill.card.lastFour}' : bill.card.name,
+                      detail: bill.isPaid
+                          ? 'Paga'
+                          : bill.total <= 0
+                              ? 'Sem compras'
+                              : 'Fecha ${DateFormat('dd/MM').format(bill.closingDate)}',
+                      detailColor: bill.isPaid ? AppColors.success : null,
+                      amount: fmt.format(bill.total),
+                      done: bill.isPaid,
+                      onTap: bill.total > 0
+                          ? () {
+                              final n = ref.read(paymentCardProvider.notifier);
+                              bill.isPaid
+                                  ? n.unmarkBillPaid(bill.card.id, year, month)
+                                  : n.markBillPaid(bill.card.id, year, month, amount: bill.total);
+                            }
+                          : null,
+                    ),
+                ],
+              ),
+
+            // ── Fixas do Studio ──────────────────────────────────────
+            if (fixedState.studioExpenses.isNotEmpty)
+              _PlanSection(
+                icon: Icons.spa_rounded,
+                iconColor: const Color(0xFFE38BB0),
+                title: 'Fixas do Studio',
+                progress: studioPaid / fixedState.studioExpenses.length,
+                subtitle: '$studioPaid de ${fixedState.studioExpenses.length} pagas',
+                children: [for (final fe in fixedState.studioExpenses) fixedRow(fe)],
+              ),
+
+            // ── Próximos meses ───────────────────────────────────────
+            const Padding(
+              padding: EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.sm, AppSpace.gutter, 0),
+              child: GroupLabel('Próximos meses', trailing: 'toque para abrir'),
+            ),
+            SizedBox(
+              height: 118,
+              child: ListView.separated(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpace.gutter),
+                scrollDirection: Axis.horizontal,
+                itemCount: 6,
+                separatorBuilder: (_, __) => const SizedBox(width: 10),
+                itemBuilder: (ctx, i) {
+                  final m = DateTime(_selectedMonth.year, _selectedMonth.month + i + 1);
+                  final mb = computeBudget(
+                    now: DateTime(m.year, m.month, 15),
+                    transactions: finance.transactions,
+                    receivables: finance.receivables,
+                    personalFixed: fixedState.personalExpenses,
+                    paidFixedExpenseIds: fixedState.paidIds(m.year, m.month),
+                    includeOverdueReceivables: false,
+                  );
+                  final inc = mb.monthIncome + mb.receivablesDue;
+                  final out = mb.monthExpenses + mb.pendingFixed;
+                  final left = mb.available;
+                  final label = DateFormat('MMM yy', 'pt_BR').format(m).replaceAll('.', '');
+                  return SizedBox(
+                    width: 132,
+                    child: Panel(
+                      onTap: () => setState(() => _selectedMonth = m),
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(label.toUpperCase(), style: AppText.label(color: AppColors.textSecondary)),
+                          const SizedBox(height: 6),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text('${left < 0 ? '−' : '+'}${fmt.format(left.abs())}',
+                                style: AppText.money(15, color: left < 0 ? AppColors.danger : AppColors.textPrimary)),
+                          ),
+                          const Spacer(),
+                          // Share of the month already committed (fixas + gastos lançados).
+                          ProgressLine(
+                            value: inc > 0 ? out / inc : (out > 0 ? 1 : 0),
+                            color: inc > 0 && out / inc > 0.9 ? AppColors.danger : AppColors.committed,
+                          ),
+                          const SizedBox(height: 4),
+                          Text('${fmt.format(out)} comprometido',
+                              maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.body(size: 10.5, color: AppColors.textMuted)),
                         ],
                       ),
                     ),
-                  ),
-                  GestureDetector(
-                    onTap: _nextMonth,
-                    child: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceLight,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(Icons.chevron_right_rounded, color: AppColors.textSecondary, size: 20),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            // ── Summary cards ────────────────────────────────────────
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Row(
-                children: [
-                  _SummaryChip(label: 'Receita', value: fmt.format(budget.monthIncome + budget.receivablesDue), color: AppColors.success),
-                  const SizedBox(width: 8),
-                  _SummaryChip(label: 'Gastos', value: fmt.format(budget.monthExpenses), color: AppColors.danger),
-                  const SizedBox(width: 8),
-                  _SummaryChip(
-                    label: 'Saldo',
-                    value: fmt.format(budget.available),
-                    color: budget.available >= 0 ? AppColors.primary : AppColors.danger,
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 8),
-
-            // ── Body ─────────────────────────────────────────────────
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.all(20),
-                children: [
-                  // Despesas fixas
-                  _SectionHeader(
-                    title: 'Despesas Fixas',
-                    subtitle: '${paidFixedIds.length}/${fixedState.personalExpenses.length} pagas',
-                    icon: Icons.repeat_rounded,
-                    color: AppColors.warning,
-                  ),
-                  if (fixedState.personalExpenses.isEmpty)
-                    _EmptyNote('Nenhuma despesa fixa pessoal cadastrada')
-                  else
-                    ...fixedState.personalExpenses.map((fe) {
-                      final paid = paidFixedIds.contains(fe.id);
-                      return _FixedExpenseRow(
-                        title: fe.description,
-                        amount: fmt.format(fe.amount),
-                        dueDay: fe.dueDay,
-                        isPaid: paid,
-                        onToggle: () {
-                          if (paid) {
-                            ref.read(fixedExpenseProvider.notifier).unmarkPaid(fe.id, year, month);
-                          } else {
-                            ref.read(fixedExpenseProvider.notifier).markPaid(fe.id, year, month);
-                          }
-                        },
-                      );
-                    }),
-
-                  const SizedBox(height: 20),
-
-                  // Recebimentos
-                  _SectionHeader(
-                    title: 'A Receber',
-                    subtitle: _isFuture ? 'Previsão' : (monthReceivables.isEmpty ? 'Nenhum' : '${monthReceivables.where((r) => r.status == ReceivableStatus.received).length}/${monthReceivables.length} recebidos'),
-                    icon: Icons.trending_up_rounded,
-                    color: AppColors.success,
-                    actionLabel: _isFuture ? '+ Adicionar' : null,
-                    onAction: _isFuture ? () => _showAddReceivable(context, year, month) : null,
-                  ),
-                  if (monthReceivables.isEmpty)
-                    _EmptyNote(_isFuture ? 'Toque em "+ Adicionar" para planejar uma receita futura' : 'Nenhum recebimento previsto para este mês')
-                  else
-                    ...monthReceivables.map((r) {
-                      final received = r.status == ReceivableStatus.received;
-                      return _ReceivableRow(
-                        title: r.description,
-                        amount: fmt.format(r.expectedAmount),
-                        isReceived: received,
-                        onToggle: received
-                            ? () => ref.read(financeProvider.notifier).unmarkReceivableReceived(r)
-                            : () => _confirmMarkReceived(context, r),
-                      );
-                    }),
-
-                  const SizedBox(height: 20),
-
-                  // Faturas de cartão
-                  if (cardState.cards.isNotEmpty) ...[
-                    _SectionHeader(
-                      title: 'Faturas de Cartão',
-                      subtitle: '${cardState.cards.where((c) => cardState.isBillPaid(c.id, year, month)).length}/${cardState.cards.length} pagas',
-                      icon: Icons.credit_card_rounded,
-                      color: AppColors.accent,
-                    ),
-                    ...cardState.cards.map((card) {
-                      final bill = cardBill(card, finance.transactions, cardState.billPayments, year, month);
-                      final billPaid = bill.isPaid;
-                      final total = bill.total;
-                      return _CardBillRow(
-                        cardName: '${card.name} · vence ${DateFormat('dd/MM').format(bill.dueDate)}',
-                        lastFour: card.lastFour,
-                        amount: fmt.format(total),
-                        isPaid: billPaid,
-                        onToggle: total > 0
-                            ? () {
-                                if (billPaid) {
-                                  ref.read(paymentCardProvider.notifier).unmarkBillPaid(card.id, year, month);
-                                } else {
-                                  ref.read(paymentCardProvider.notifier).markBillPaid(card.id, year, month, amount: total);
-                                }
-                              }
-                            : null,
-                      );
-                    }),
-                    const SizedBox(height: 20),
-                  ],
-
-                  // Studio fixas (se houver)
-                  if (fixedState.studioExpenses.isNotEmpty) ...[
-                    _SectionHeader(
-                      title: 'Fixas do Studio',
-                      subtitle: '${fixedState.studioExpenses.where((fe) => fixedState.isPaid(fe.id, year, month)).length}/${fixedState.studioExpenses.length} pagas',
-                      icon: Icons.spa_rounded,
-                      color: AppColors.primary,
-                    ),
-                    ...fixedState.studioExpenses.map((fe) {
-                      final paid = fixedState.isPaid(fe.id, year, month);
-                      return _FixedExpenseRow(
-                        title: fe.description,
-                        amount: fmt.format(fe.amount),
-                        dueDay: fe.dueDay,
-                        isPaid: paid,
-                        onToggle: () {
-                          if (paid) {
-                            ref.read(fixedExpenseProvider.notifier).unmarkPaid(fe.id, year, month);
-                          } else {
-                            ref.read(fixedExpenseProvider.notifier).markPaid(fe.id, year, month);
-                          }
-                        },
-                      );
-                    }),
-                    const SizedBox(height: 20),
-                  ],
-
-                  // Mini timeline dos próximos 3 meses
-                  _SectionHeader(
-                    title: 'Próximos Meses',
-                    subtitle: 'Visão geral',
-                    icon: Icons.timeline_rounded,
-                    color: AppColors.textSecondary,
-                  ),
-                  SizedBox(
-                    height: 110,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: 6,
-                      separatorBuilder: (_, __) => const SizedBox(width: 10),
-                      itemBuilder: (ctx, i) {
-                        final m = DateTime(_selectedMonth.year, _selectedMonth.month + i + 1);
-                        final mBudget = computeBudget(
-                          now: DateTime(m.year, m.month, 15),
-                          transactions: finance.transactions,
-                          receivables: finance.receivables,
-                          personalFixed: fixedState.personalExpenses,
-                          paidFixedExpenseIds: fixedState.paidIds(m.year, m.month),
-                          includeOverdueReceivables: false,
-                        );
-                        final available = mBudget.available;
-                        return GestureDetector(
-                          onTap: () => setState(() => _selectedMonth = m),
-                          child: Container(
-                            width: 120,
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: AppColors.surface,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(DateFormat('MMM yyyy', 'pt_BR').format(m),
-                                    style: const TextStyle(color: AppColors.textSecondary, fontSize: 11, fontWeight: FontWeight.w600)),
-                                const SizedBox(height: 6),
-                                Text(
-                                  fmt.format(mBudget.monthIncome + mBudget.receivablesDue),
-                                  style: const TextStyle(color: AppColors.success, fontSize: 12, fontWeight: FontWeight.w600),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '- ${fmt.format(mBudget.monthExpenses + mBudget.pendingFixed)}',
-                                  style: const TextStyle(color: AppColors.danger, fontSize: 11),
-                                ),
-                                const Spacer(),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: (available >= 0 ? AppColors.success : AppColors.danger).withOpacity(0.12),
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                  child: Text(
-                                    available >= 0 ? '+${fmt.format(available)}' : fmt.format(available),
-                                    style: TextStyle(
-                                      color: available >= 0 ? AppColors.success : AppColors.danger,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-
-                  const SizedBox(height: 40),
-                ],
+                  );
+                },
               ),
             ),
           ],
@@ -411,7 +368,7 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) => Padding(
           padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
@@ -421,7 +378,7 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
             children: [
               Text(
                 'Receita prevista — ${DateFormat('MMMM yyyy', 'pt_BR').format(DateTime(year, month))}',
-                style: const TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w600),
+                style: AppText.title(size: 17),
               ),
               const SizedBox(height: 16),
               TextField(
@@ -463,33 +420,44 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
 
 // ── Widgets internos ────────────────────────────────────────────────────────
 
-class _SummaryChip extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color color;
-  const _SummaryChip({required this.label, required this.value, required this.color});
+/// One planning section: header with progress, then flat rows inside a panel.
+class _PlanSection extends StatelessWidget {
+  final IconData icon;
+  final Color iconColor;
+  final String title;
+  final String subtitle;
+  final double? progress;
+  final Widget? action;
+  final List<Widget> children;
+
+  const _PlanSection({
+    required this.icon,
+    required this.iconColor,
+    required this.title,
+    required this.subtitle,
+    required this.children,
+    this.progress,
+    this.action,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-        decoration: BoxDecoration(
-          color: color.withOpacity(0.1),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: color.withOpacity(0.2), width: 0.5),
-        ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.md, AppSpace.gutter, 0),
+      child: Panel(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label.toUpperCase(), style: AppText.label(color: color.withOpacity(0.8), size: 9.5)),
-            const SizedBox(height: 3),
-            // Money never wraps mid-number: shrink to fit the narrow chip instead.
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(value, maxLines: 1, style: AppText.figure(size: 13, color: color)),
-            ),
+            PanelHeader(icon: icon, iconColor: iconColor, title: title, subtitle: subtitle, trailing: action),
+            if (progress != null) ...[
+              const SizedBox(height: AppSpace.md),
+              ProgressLine(value: progress!, color: AppColors.success),
+            ],
+            if (children.isNotEmpty) const SizedBox(height: AppSpace.xs),
+            for (var i = 0; i < children.length; i++) ...[
+              if (i > 0) const Divider(height: 1),
+              children[i],
+            ],
           ],
         ),
       ),
@@ -497,183 +465,46 @@ class _SummaryChip extends StatelessWidget {
   }
 }
 
-class _SectionHeader extends StatelessWidget {
+/// Planning row: badge (day / date), title, status, amount and a done check.
+class _PlanRow extends StatelessWidget {
+  final Widget badge;
   final String title;
-  final String subtitle;
-  final IconData icon;
-  final Color color;
-  final String? actionLabel;
-  final VoidCallback? onAction;
-
-  const _SectionHeader({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    required this.color,
-    this.actionLabel,
-    this.onAction,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Row(
-        children: [
-          Icon(icon, color: color, size: 16),
-          const SizedBox(width: 6),
-          Text(title, style: const TextStyle(color: AppColors.textPrimary, fontSize: 13, fontWeight: FontWeight.w600)),
-          const SizedBox(width: 6),
-          Text(subtitle, style: const TextStyle(color: AppColors.textMuted, fontSize: 11)),
-          const Spacer(),
-          if (actionLabel != null && onAction != null)
-            GestureDetector(
-              onTap: onAction,
-              child: Text(actionLabel!, style: const TextStyle(color: AppColors.primary, fontSize: 12, fontWeight: FontWeight.w600)),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _EmptyNote extends StatelessWidget {
-  final String text;
-  const _EmptyNote(this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Text(text, style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
-    );
-  }
-}
-
-class _FixedExpenseRow extends StatelessWidget {
-  final String title;
+  final String detail;
+  final Color? detailColor;
   final String amount;
-  final int dueDay;
-  final bool isPaid;
-  final VoidCallback onToggle;
+  final Color? amountColor;
+  final bool done;
+  final VoidCallback? onTap;
 
-  const _FixedExpenseRow({
+  const _PlanRow({
+    required this.badge,
     required this.title,
+    required this.detail,
     required this.amount,
-    required this.dueDay,
-    required this.isPaid,
-    required this.onToggle,
+    required this.done,
+    this.detailColor,
+    this.amountColor,
+    this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
-      ),
-      child: Row(
+    return ListRow(
+      onTap: onTap,
+      leading: badge,
+      title: title,
+      muted: done,
+      detail: detail,
+      detailColor: detailColor,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          GestureDetector(
-            onTap: onToggle,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              width: 26, height: 26,
-              decoration: BoxDecoration(
-                color: isPaid ? AppColors.success.withOpacity(0.15) : AppColors.surfaceLight,
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: isPaid ? AppColors.success : AppColors.surfaceBorder),
-              ),
-              child: isPaid ? const Icon(Icons.check_rounded, size: 14, color: AppColors.success) : null,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title,
-                    style: TextStyle(
-                        color: isPaid ? AppColors.textMuted : AppColors.textPrimary,
-                        fontSize: 13,
-                        decoration: isPaid ? TextDecoration.lineThrough : null)),
-                if (dueDay > 0)
-                  Text('Vence dia $dueDay', style: const TextStyle(color: AppColors.textMuted, fontSize: 10)),
-              ],
-            ),
-          ),
-          Text(amount,
-              style: TextStyle(
-                  color: isPaid ? AppColors.textMuted : AppColors.danger,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  decoration: isPaid ? TextDecoration.lineThrough : null)),
-        ],
-      ),
-    );
-  }
-}
-
-class _ReceivableRow extends StatelessWidget {
-  final String title;
-  final String amount;
-  final bool isReceived;
-  final VoidCallback onToggle;
-
-  const _ReceivableRow({
-    required this.title,
-    required this.amount,
-    required this.isReceived,
-    required this.onToggle,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
-      ),
-      child: Row(
-        children: [
-          GestureDetector(
-            onTap: onToggle,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              width: 26, height: 26,
-              decoration: BoxDecoration(
-                color: isReceived ? AppColors.success.withOpacity(0.15) : AppColors.surfaceLight,
-                borderRadius: BorderRadius.circular(13),
-                border: Border.all(color: isReceived ? AppColors.success : AppColors.surfaceBorder),
-              ),
-              child: isReceived ? const Icon(Icons.check_rounded, size: 14, color: AppColors.success) : null,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(title,
-                style: TextStyle(
-                    color: isReceived ? AppColors.textMuted : AppColors.textPrimary,
-                    fontSize: 13,
-                    decoration: isReceived ? TextDecoration.lineThrough : null)),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(amount,
-                  style: TextStyle(
-                      color: isReceived ? AppColors.textMuted : AppColors.success,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600)),
-              Text(isReceived ? 'Recebido — desfazer?' : 'Tap para marcar',
-                  style: const TextStyle(color: AppColors.textMuted, fontSize: 10)),
-            ],
+          Text(amount, style: AppText.figure(size: 14, color: done ? AppColors.textMuted : (amountColor ?? AppColors.textPrimary))),
+          const SizedBox(width: AppSpace.sm),
+          Icon(
+            done ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+            size: 20,
+            color: done ? AppColors.success : (onTap == null ? AppColors.surfaceBorder : AppColors.textMuted),
           ),
         ],
       ),
@@ -681,66 +512,28 @@ class _ReceivableRow extends StatelessWidget {
   }
 }
 
-class _CardBillRow extends StatelessWidget {
-  final String cardName;
-  final String? lastFour;
-  final String amount;
-  final bool isPaid;
-  final VoidCallback? onToggle;
-
-  const _CardBillRow({
-    required this.cardName,
-    this.lastFour,
-    required this.amount,
-    required this.isPaid,
-    this.onToggle,
-  });
+/// "DIA 10" badge for fixed expenses.
+class _DayBadge extends StatelessWidget {
+  final int day;
+  final bool done;
+  const _DayBadge({required this.day, required this.done});
 
   @override
   Widget build(BuildContext context) {
+    final c = done ? AppColors.success : AppColors.textPrimary;
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      width: 46,
+      padding: const EdgeInsets.symmetric(vertical: 5),
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
+        color: done ? AppColors.success.withOpacity(0.12) : AppColors.surfaceLight,
+        borderRadius: BorderRadius.circular(AppRadius.tile),
+        border: Border.all(color: done ? AppColors.success.withOpacity(0.4) : AppColors.surfaceBorder),
       ),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          GestureDetector(
-            onTap: onToggle,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              width: 26, height: 26,
-              decoration: BoxDecoration(
-                color: isPaid ? AppColors.success.withOpacity(0.15) : AppColors.surfaceLight,
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: isPaid ? AppColors.success : (onToggle != null ? AppColors.surfaceBorder : AppColors.surfaceLight)),
-              ),
-              child: isPaid ? const Icon(Icons.check_rounded, size: 14, color: AppColors.success) : null,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(cardName,
-                    style: TextStyle(
-                        color: isPaid ? AppColors.textMuted : AppColors.textPrimary,
-                        fontSize: 13)),
-                if (lastFour != null)
-                  Text('**** $lastFour', style: const TextStyle(color: AppColors.textMuted, fontSize: 10)),
-              ],
-            ),
-          ),
-          Text(amount,
-              style: TextStyle(
-                  color: isPaid ? AppColors.textMuted : AppColors.accent,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  decoration: isPaid ? TextDecoration.lineThrough : null)),
+          Text('DIA', style: AppText.label(size: 8.5, color: done ? AppColors.success : AppColors.textMuted)),
+          Text('$day', style: AppText.money(17, color: c, weight: FontWeight.w700)),
         ],
       ),
     );

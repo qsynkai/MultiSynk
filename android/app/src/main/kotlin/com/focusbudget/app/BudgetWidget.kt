@@ -87,7 +87,7 @@ class BudgetWidget : AppWidgetProvider() {
                 when {
                     available.isEmpty() -> ""
                     reserve.isEmpty() -> "Livre no mês $available"
-                    else -> "Livre no mês $available  ·  reserva $reserve"
+                    else -> "Livre no mês $available\nreserva $reserve"
                 }
             )
             val fixed = str("pending_fixed")
@@ -98,7 +98,7 @@ class BudgetWidget : AppWidgetProvider() {
             views.setTextViewText(R.id.widget_receivables, str("receivables", "R$ 0,00"))
             views.setTextViewText(R.id.widget_expenses, str("month_expenses", "R$ 0,00"))
             val fiorino = str("fiorino_today")
-            views.setTextViewText(R.id.widget_fiorino, if (fiorino.isEmpty()) "Lançar ›" else fiorino)
+            views.setTextViewText(R.id.widget_fiorino, if (fiorino.isEmpty()) "lançar" else fiorino)
 
             // A pagar — scrollable list fed by PaymentsWidgetService (countdown computed there).
             val serviceIntent = Intent(context, PaymentsWidgetService::class.java).apply {
@@ -115,8 +115,8 @@ class BudgetWidget : AppWidgetProvider() {
                 R.id.widget_pay_summary,
                 when {
                     total == 0 -> ""
-                    overdue > 0 -> "$overdue atrasada${if (overdue > 1) "s" else ""} · 7 dias: $week"
-                    else -> "$total contas · 7 dias: $week"
+                    overdue > 0 -> "$overdue atrasada${if (overdue > 1) "s" else ""} · 7 dias $week"
+                    else -> "7 dias: $week"
                 }
             )
             // Row taps: the template must be mutable so each row's fill-in intent can be merged.
@@ -131,9 +131,56 @@ class BudgetWidget : AppWidgetProvider() {
             )
             views.setPendingIntentTemplate(R.id.widget_pay_list, rowTemplate)
 
-            // Top task
+            // Próximo vencimento (highlight) — countdown computed now from the stored date.
+            val nextTitle = str("next_title")
+            val nextDue = str("next_due")
+            val iso = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            val nextDate = try { if (nextDue.isEmpty()) null else iso.parse(nextDue) } catch (e: Exception) { null }
+            if (nextTitle.isEmpty() || nextDate == null) {
+                views.setTextViewText(R.id.widget_next_day, "✓")
+                views.setTextViewText(R.id.widget_next_month, "")
+                views.setTextViewText(R.id.widget_next_title, "Nada a pagar")
+                views.setTextViewText(R.id.widget_next_amount, "")
+                views.setTextViewText(R.id.widget_next_when, "nos próximos 2 meses")
+                views.setInt(R.id.widget_next_box, "setBackgroundResource", R.drawable.widget_chip_ok)
+            } else {
+                val today = java.util.Calendar.getInstance().apply {
+                    set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+                    set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+                }.timeInMillis
+                val days = Math.round((nextDate.time - today).toDouble() / 86_400_000.0).toInt()
+                views.setTextViewText(R.id.widget_next_day, SimpleDateFormat("dd", ptBr).format(nextDate))
+                views.setTextViewText(
+                    R.id.widget_next_month,
+                    SimpleDateFormat("MMM", ptBr).format(nextDate).replace(".", "") + "\n" +
+                        SimpleDateFormat("EEE", ptBr).format(nextDate).replace(".", "")
+                )
+                views.setTextViewText(R.id.widget_next_title, nextTitle)
+                views.setTextViewText(R.id.widget_next_amount, str("next_amount"))
+                views.setTextViewText(
+                    R.id.widget_next_when,
+                    when {
+                        days < -1 -> "Atrasada há ${-days} dias"
+                        days == -1 -> "Venceu ontem"
+                        days == 0 -> "Vence HOJE"
+                        days == 1 -> "Vence amanhã"
+                        else -> "Em $days dias"
+                    } + if (str("next_card") == "1") " · fatura" else ""
+                )
+                views.setTextColor(
+                    R.id.widget_next_when,
+                    android.graphics.Color.parseColor(if (days <= 2) "#FFF0716A" else if (days <= 7) "#FFF0B44C" else "#FF9BA8AE")
+                )
+                views.setInt(
+                    R.id.widget_next_box, "setBackgroundResource",
+                    if (days <= 2) R.drawable.widget_chip_danger else if (days <= 7) R.drawable.widget_chip_warning else R.drawable.widget_chip_neutral
+                )
+            }
+
+            // Top task (one line)
             val task = str("task_1")
-            views.setTextViewText(R.id.widget_task_1, if (task.isEmpty()) "Nenhuma tarefa pendente ✓" else "•  $task")
+            views.setViewVisibility(R.id.widget_task_1, if (task.isEmpty()) View.GONE else View.VISIBLE)
+            views.setTextViewText(R.id.widget_task_1, "Prioridade: $task")
 
             val updated = str("updated_at")
             views.setTextViewText(R.id.widget_updated, if (updated.isEmpty()) "Abra o app para carregar" else "Dados de $updated")
@@ -141,7 +188,9 @@ class BudgetWidget : AppWidgetProvider() {
             fun open(uri: String) = launchIntent(context, uri)
             views.setOnClickPendingIntent(R.id.widget_root, open(ROUTE_HOME))
             views.setOnClickPendingIntent(R.id.widget_bills_box, open(ROUTE_PLANNING))
-            views.setOnClickPendingIntent(R.id.widget_tasks_box, open(ROUTE_TASKS))
+            views.setOnClickPendingIntent(R.id.widget_tasks_box, open(ROUTE_FINANCE))
+            views.setOnClickPendingIntent(R.id.widget_next_box, open(ROUTE_PLANNING))
+            views.setOnClickPendingIntent(R.id.widget_task_1, open(ROUTE_TASKS))
             views.setOnClickPendingIntent(R.id.widget_btn_expense, open(ROUTE_FINANCE))
             views.setOnClickPendingIntent(R.id.widget_btn_cards, open(ROUTE_CARDS))
             views.setOnClickPendingIntent(R.id.widget_btn_fiorino, open(ROUTE_FIORINO))

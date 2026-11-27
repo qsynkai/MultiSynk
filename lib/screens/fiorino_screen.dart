@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../theme/app_theme.dart';
+import '../widgets/ui.dart';
+import '../widgets/period_widgets.dart';
 import '../providers/fiorino_provider.dart';
 import '../models/fiorino_entry.dart';
 import '../logic/money.dart';
@@ -64,182 +66,118 @@ class _FiorinoScreenState extends ConsumerState<FiorinoScreen> {
     final days           = displayEntries.length;
     final avg            = days > 0 ? totalEarned / days : 0.0;
 
+    final pots = [
+      _Pot('Caixa de segurança', Icons.shield_rounded, _cSafety, state.config.safetyPercent, cofSafety, state.totalToSafety),
+      _Pot('Manutenção', Icons.build_rounded, _cMaint, state.config.maintenancePercent, cofMaintenance, state.totalToMaintenance),
+      _Pot('Combustível', Icons.local_gas_station_rounded, _cFuel, state.config.fuelPercent, cofFuel, state.totalToFuel),
+      _Pot('Disponível', Icons.account_balance_wallet_rounded, _cFree, state.config.availablePercent, cofAvailable, state.totalAvailable),
+    ];
+
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: CustomScrollView(
           slivers: [
-            // Header
             SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
-                child: Row(
-                  children: [
-                    GestureDetector(
-                      onTap: () => Navigator.pop(context),
-                      child: Container(
-                        width: 36, height: 36,
-                        decoration: BoxDecoration(
-                          color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
-                        ),
-                        child: const Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.textSecondary, size: 16),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Fiorino — Trabalho', style: TextStyle(color: AppColors.textPrimary, fontSize: 18, fontWeight: FontWeight.w700)),
-                          Text('Entradas diárias e cofrinhos', style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
-                        ],
-                      ),
-                    ),
-                    GestureDetector(
-                      onTap: () => _showConfigSheet(context, state.config),
-                      child: Container(
-                        width: 36, height: 36,
-                        decoration: BoxDecoration(
-                          color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
-                        ),
-                        child: const Icon(Icons.tune_rounded, color: AppColors.textSecondary, size: 18),
-                      ),
-                    ),
-                  ],
+              child: ScreenHeader(
+                leading: HeaderIconButton(
+                  icon: Icons.arrow_back_rounded,
+                  tooltip: 'Voltar',
+                  onTap: () => Navigator.pop(context),
+                ),
+                title: 'Fiorino',
+                subtitle: 'Trabalho · entradas diárias e cofrinhos',
+                action: HeaderIconButton(
+                  icon: Icons.tune_rounded,
+                  tooltip: 'Percentuais dos cofrinhos',
+                  onTap: () => _showConfigSheet(context, state.config),
                 ),
               ),
             ),
-
-            // Toggle Semana / Mês
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                child: Row(
-                  children: [
-                    Expanded(child: _ViewToggle(
-                      selected: _viewMode,
-                      onChanged: (v) => setState(() => _viewMode = v),
-                      color: AppColors.success,
-                    )),
-                  ],
-                ),
-              ),
-            ),
-
-            // Navegador semana / mês
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-                child: isSemana
-                    ? _WeekNavigator(
-                        label: _weekLabel,
-                        onPrev: _prevWeek,
-                        onNext: _isCurrentWeek ? null : _nextWeek,
-                        color: AppColors.success,
-                      )
-                    : _MonthLabel(month: DateTime.now(), color: AppColors.success),
-              ),
-            ),
-
-            // Banner de domingo
-            if (isSemana && _isCurrentWeek && _isSunday)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-                  child: _SundayBanner(
-                    safety: cofSafety,
-                    maintenance: cofMaintenance,
-                    fuel: cofFuel,
-                    available: cofAvailable,
-                    fmt: fmt,
-                    color: AppColors.success,
-                    labels: const ['Segurança', 'Manutenção', 'Combustível'],
-                  ),
-                ),
-              ),
 
             // Entrada do dia
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.lg, AppSpace.gutter, 0),
                 child: _DailyEntryCard(state: state, fmt: fmt),
               ),
             ),
 
-            // Cofrinhos
+            // Período
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
-                child: Text(
-                  isSemana ? 'Cofrinhos da semana' : 'Cofrinhos do mês',
-                  style: const TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w600),
-                ),
-              ),
-            ),
-
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.lg, AppSpace.gutter, 0),
                 child: Column(
                   children: [
-                    _CofrinhoCard(
-                      label: 'Caixa de segurança',
-                      subtitle: '${(state.config.safetyPercent * 100).toStringAsFixed(0)}% de cada entrada',
-                      value: cofSafety,
-                      totalValue: state.totalToSafety,
-                      color: AppColors.success,
-                      icon: Icons.shield_rounded,
-                      fmt: fmt,
+                    SegmentedChoice<String>(
+                      selected: _viewMode,
+                      onChanged: (v) => setState(() => _viewMode = v),
+                      options: const [
+                        ('semana', 'Semana', Icons.view_week_rounded, AppColors.accent),
+                        ('mes', 'Mês', Icons.calendar_month_rounded, AppColors.accent),
+                      ],
                     ),
-                    const SizedBox(height: 10),
-                    _CofrinhoCard(
-                      label: 'Manutenção Fiorino',
-                      subtitle: '${(state.config.maintenancePercent * 100).toStringAsFixed(0)}% de cada entrada',
-                      value: cofMaintenance,
-                      totalValue: state.totalToMaintenance,
-                      color: AppColors.accent,
-                      icon: Icons.build_rounded,
-                      fmt: fmt,
-                    ),
-                    const SizedBox(height: 10),
-                    _CofrinhoCard(
-                      label: 'Combustível',
-                      subtitle: '${(state.config.fuelPercent * 100).toStringAsFixed(0)}% de cada entrada',
-                      value: cofFuel,
-                      totalValue: state.totalToFuel,
-                      color: const Color(0xFFFFA500),
-                      icon: Icons.local_gas_station_rounded,
-                      fmt: fmt,
-                    ),
-                    const SizedBox(height: 10),
-                    _CofrinhoCard(
-                      label: 'Disponível',
-                      subtitle: '${(state.config.availablePercent * 100).toStringAsFixed(0)}% de cada entrada',
-                      value: cofAvailable,
-                      totalValue: state.totalAvailable,
-                      color: AppColors.primary,
-                      icon: Icons.account_balance_wallet_rounded,
-                      fmt: fmt,
-                    ),
+                    const SizedBox(height: AppSpace.sm),
+                    isSemana
+                        ? PeriodNavigator(label: _weekLabel, onPrev: _prevWeek, onNext: _isCurrentWeek ? null : _nextWeek)
+                        : PeriodNavigator(label: monthTitle(DateTime.now())),
                   ],
                 ),
               ),
             ),
 
-            // Resumo
+            if (isSemana && _isCurrentWeek && _isSunday)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.md, AppSpace.gutter, 0),
+                  child: DepositBanner(
+                    fmt: fmt,
+                    color: AppColors.accent,
+                    total: cofSafety + cofMaintenance + cofFuel,
+                    items: [
+                      ('Caixa de segurança', cofSafety, _cSafety),
+                      ('Manutenção', cofMaintenance, _cMaint),
+                      ('Combustível', cofFuel, _cFuel),
+                    ],
+                  ),
+                ),
+              ),
+
+            // Ganho do período + para onde foi
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                child: _PeriodSummaryCard(
-                  label: isSemana ? 'Resumo da semana' : 'Resumo do mês',
-                  total: totalEarned,
-                  days: days,
-                  avg: avg,
-                  fmt: fmt,
+                padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.md, AppSpace.gutter, 0),
+                child: Panel(
+                  padding: const EdgeInsets.all(AppSpace.xl),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(isSemana ? 'GANHO NA SEMANA' : 'GANHO NO MÊS', style: AppText.label()),
+                      const SizedBox(height: 4),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(fmt.format(totalEarned), style: AppText.money(34, weight: FontWeight.w700)),
+                      ),
+                      const SizedBox(height: 4),
+                      Text('$days dia${days == 1 ? '' : 's'} trabalhado${days == 1 ? '' : 's'} · média ${fmt.format(avg)} por dia',
+                          style: AppText.body(size: 12.5, color: AppColors.textMuted)),
+                      const SizedBox(height: AppSpace.lg),
+                      MonthMeter(
+                        fmt: fmt,
+                        segments: [for (final pot in pots) MeterSegment(pot.short, pot.period, pot.color)],
+                      ),
+                      const SizedBox(height: AppSpace.md),
+                      const Divider(height: 1),
+                      for (final pot in pots)
+                        ListRow(
+                          leading: IconTile(icon: pot.icon, color: pot.color, size: 34),
+                          title: pot.label,
+                          detail: '${(pot.percent * 100).toStringAsFixed(0)}% · acumulado ${fmt.format(pot.total)}',
+                          trailing: Text(fmt.format(pot.period), style: AppText.figure(size: 14)),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -247,40 +185,27 @@ class _FiorinoScreenState extends ConsumerState<FiorinoScreen> {
             // Histórico
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      isSemana ? 'Entradas da semana' : 'Entradas do mês',
-                      style: const TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w600),
-                    ),
-                    Text('${displayEntries.length} entradas', style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
-                  ],
-                ),
+                padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.sm, AppSpace.gutter, 0),
+                child: GroupLabel(isSemana ? 'Entradas da semana' : 'Entradas do mês',
+                    trailing: '${displayEntries.length} entrada${displayEntries.length == 1 ? '' : 's'}'),
               ),
             ),
-
-            if (displayEntries.isEmpty)
-              const SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 20),
-                  child: Center(
-                    child: Text('Nenhuma entrada no período', style: TextStyle(color: AppColors.textMuted, fontSize: 14)),
-                  ),
-                ),
-              )
-            else
-              SliverList(
-                delegate: SliverChildBuilderDelegate(
-                  (context, i) => Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                    child: _EntryHistoryTile(entry: displayEntries[i], fmt: fmt),
-                  ),
-                  childCount: displayEntries.length,
-                ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpace.gutter),
+                child: displayEntries.isEmpty
+                    ? Panel(child: Text('Nenhuma entrada no período', style: AppText.body()))
+                    : Panel(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+                        child: Column(children: [
+                          for (var i = 0; i < displayEntries.length; i++) ...[
+                            if (i > 0) const Divider(height: 1),
+                            _EntryHistoryTile(entry: displayEntries[i], fmt: fmt),
+                          ],
+                        ]),
+                      ),
               ),
-
+            ),
             const SliverToBoxAdapter(child: SizedBox(height: 32)),
           ],
         ),
@@ -297,7 +222,7 @@ class _FiorinoScreenState extends ConsumerState<FiorinoScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) {
           final available = ((1.0 - safety - maintenance - fuel) * 100).round();
@@ -307,7 +232,7 @@ class _FiorinoScreenState extends ConsumerState<FiorinoScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Configurar percentuais', style: TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w600)),
+                Text('Configurar percentuais', style: AppText.title(size: 17)),
                 const SizedBox(height: 6),
                 const Text('Defina quanto de cada entrada vai para cada cofrinho.', style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
                 const SizedBox(height: 20),
@@ -330,7 +255,7 @@ class _FiorinoScreenState extends ConsumerState<FiorinoScreen> {
                 const SizedBox(height: 16),
                 _PercentSlider(
                   label: 'Combustível',
-                  color: const Color(0xFFFFA500),
+                  color: AppColors.committed,
                   icon: Icons.local_gas_station_rounded,
                   value: fuel,
                   onChanged: (v) => setState(() => fuel = v),
@@ -403,102 +328,70 @@ class _DailyEntryCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final today = state.todayEntry;
     final hasEntry = today != null;
+    final dayLabel = DateFormat('EEEE, dd/MM', 'pt_BR').format(DateTime.now());
 
-    return Container(
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF1A2A1A), Color(0xFF0D1A0D)],
-        ),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.success.withOpacity(0.25), width: 0.5),
-      ),
-      padding: const EdgeInsets.all(20),
+    return Panel(
+      padding: const EdgeInsets.all(AppSpace.lg),
+      borderColor: hasEntry ? AppColors.success.withOpacity(0.4) : AppColors.accent.withOpacity(0.35),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.08),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.today_rounded, color: Colors.white.withOpacity(0.6), size: 12),
-                    const SizedBox(width: 4),
-                    Text(
-                      DateFormat('EEEE, dd/MM', 'pt_BR').format(DateTime.now()).toUpperCase(),
-                      style: TextStyle(color: Colors.white.withOpacity(0.6), fontSize: 10, fontWeight: FontWeight.w600, letterSpacing: 0.5),
-                    ),
-                  ],
-                ),
-              ),
+              Expanded(child: Text('HOJE · ${dayLabel.toUpperCase()}', style: AppText.label())),
+              if (hasEntry) const StatusChip(label: 'Registrada', tone: Tone.good, icon: Icons.check_rounded),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpace.sm),
           if (hasEntry) ...[
-            Text('Entrada registrada', style: TextStyle(color: Colors.white.withOpacity(0.6), fontSize: 13)),
-            const SizedBox(height: 4),
-            Text(fmt.format(today.amount), style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w700, height: 1.1)),
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.07),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: [
-                  Expanded(child: _MiniStat(label: 'Segurança', value: fmt.format(today.toSafety), color: AppColors.success)),
-                  Container(width: 0.5, height: 28, color: Colors.white.withOpacity(0.15)),
-                  Expanded(child: _MiniStat(label: 'Manutenção', value: fmt.format(today.toMaintenance), color: AppColors.accent)),
-                  Container(width: 0.5, height: 28, color: Colors.white.withOpacity(0.15)),
-                  Expanded(child: _MiniStat(label: 'Combustível', value: fmt.format(today.toFuel), color: const Color(0xFFFFA500))),
-                  Container(width: 0.5, height: 28, color: Colors.white.withOpacity(0.15)),
-                  Expanded(child: _MiniStat(label: 'Disponível', value: fmt.format(today.available), color: AppColors.primary)),
-                ],
-              ),
+            Text(fmt.format(today.amount), style: AppText.money(30, weight: FontWeight.w700)),
+            const SizedBox(height: AppSpace.md),
+            MonthMeter(
+              fmt: fmt,
+              height: 8,
+              segments: [
+                MeterSegment('Seg.', today.toSafety, _cSafety),
+                MeterSegment('Manut.', today.toMaintenance, _cMaint),
+                MeterSegment('Comb.', today.toFuel, _cFuel),
+                MeterSegment('Livre', today.available, _cFree),
+              ],
             ),
-            const SizedBox(height: 12),
-            GestureDetector(
-              onTap: () {
-                ref.read(fiorinoProvider.notifier).deleteEntry(today.id);
-              },
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.edit_outlined, color: Colors.white.withOpacity(0.4), size: 14),
-                  const SizedBox(width: 4),
-                  Text('Remover entrada de hoje', style: TextStyle(color: Colors.white.withOpacity(0.4), fontSize: 12)),
-                ],
+            const SizedBox(height: AppSpace.sm),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: () => showDialog(
+                  context: context,
+                  builder: (dlg) => AlertDialog(
+                    title: const Text('Remover a entrada de hoje?'),
+                    content: Text('${fmt.format(today.amount)} sai dos cofrinhos.', style: AppText.body()),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(dlg), child: const Text('Cancelar')),
+                      TextButton(
+                        onPressed: () {
+                          Navigator.pop(dlg);
+                          ref.read(fiorinoProvider.notifier).deleteEntry(today.id);
+                        },
+                        child: const Text('Remover', style: TextStyle(color: AppColors.danger)),
+                      ),
+                    ],
+                  ),
+                ),
+                icon: const Icon(Icons.delete_outline_rounded, size: 16, color: AppColors.textMuted),
+                label: Text('Remover', style: AppText.body(size: 12.5, color: AppColors.textMuted)),
               ),
             ),
           ] else ...[
-            Text('Quanto entrou hoje?', style: TextStyle(color: Colors.white.withOpacity(0.6), fontSize: 14)),
-            const SizedBox(height: 12),
-            GestureDetector(
-              onTap: () => _showAddEntry(context, ref),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                decoration: BoxDecoration(
-                  color: AppColors.success.withOpacity(0.2),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppColors.success.withOpacity(0.4)),
-                ),
-                child: const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.add_circle_rounded, color: AppColors.success, size: 20),
-                    SizedBox(width: 8),
-                    Text('Registrar entrada do dia', style: TextStyle(color: AppColors.success, fontSize: 15, fontWeight: FontWeight.w600)),
-                  ],
-                ),
+            Text('Quanto entrou hoje?', style: AppText.title(size: 20)),
+            const SizedBox(height: 4),
+            Text('O valor é dividido automaticamente entre os cofrinhos.', style: AppText.body(size: 12.5, color: AppColors.textMuted)),
+            const SizedBox(height: AppSpace.md),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: () => _showAddEntry(context, ref),
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Registrar entrada'),
               ),
             ),
           ],
@@ -516,7 +409,7 @@ class _DailyEntryCard extends ConsumerWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) {
           final amount = parseMoney(amountCtrl.text) ?? 0;
@@ -536,8 +429,8 @@ class _DailyEntryCard extends ConsumerWidget {
               children: [
                 Row(
                   children: [
-                    const Expanded(
-                      child: Text('Entrada — Fiorino', style: TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w600)),
+                    Expanded(
+                      child: Text('Entrada — Fiorino', style: AppText.title(size: 17)),
                     ),
                     GestureDetector(
                       onTap: () async {
@@ -658,364 +551,6 @@ class _DailyEntryCard extends ConsumerWidget {
   }
 }
 
-class _CofrinhoCard extends StatelessWidget {
-  final String label;
-  final String subtitle;
-  final double value;
-  final double totalValue;
-  final Color color;
-  final IconData icon;
-  final NumberFormat fmt;
-
-  const _CofrinhoCard({
-    required this.label,
-    required this.subtitle,
-    required this.value,
-    required this.totalValue,
-    required this.color,
-    required this.icon,
-    required this.fmt,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 44, height: 44,
-            decoration: BoxDecoration(
-              color: color.withOpacity(0.15),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(icon, color: color, size: 22),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label, style: const TextStyle(color: AppColors.textPrimary, fontSize: 14, fontWeight: FontWeight.w500)),
-                Text(subtitle, style: const TextStyle(color: AppColors.textMuted, fontSize: 11)),
-              ],
-            ),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(fmt.format(value), style: TextStyle(color: color, fontSize: 16, fontWeight: FontWeight.w700)),
-              Text('Total: ${fmt.format(totalValue)}', style: const TextStyle(color: AppColors.textMuted, fontSize: 11)),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PeriodSummaryCard extends StatelessWidget {
-  final String label;
-  final double total;
-  final int days;
-  final double avg;
-  final NumberFormat fmt;
-
-  const _PeriodSummaryCard({
-    required this.label,
-    required this.total,
-    required this.days,
-    required this.avg,
-    required this.fmt,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: const TextStyle(color: AppColors.textSecondary, fontSize: 12, fontWeight: FontWeight.w500, letterSpacing: 0.5)),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(child: _SummaryTile(label: 'Total bruto', value: fmt.format(total), color: AppColors.textPrimary)),
-              Expanded(child: _SummaryTile(label: 'Dias', value: '$days dias', color: AppColors.textPrimary)),
-              Expanded(child: _SummaryTile(label: 'Média/dia', value: fmt.format(avg), color: AppColors.primary)),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ── Widgets compartilhados semana/mês ────────────────────────────────────────
-
-class _ViewToggle extends StatelessWidget {
-  final String selected;
-  final ValueChanged<String> onChanged;
-  final Color color;
-
-  const _ViewToggle({required this.selected, required this.onChanged, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 38,
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
-      ),
-      child: Row(
-        children: [
-          _ToggleBtn(label: 'Semana', value: 'semana', selected: selected, onTap: () => onChanged('semana'), color: color),
-          _ToggleBtn(label: 'Mês', value: 'mes', selected: selected, onTap: () => onChanged('mes'), color: color),
-        ],
-      ),
-    );
-  }
-}
-
-class _ToggleBtn extends StatelessWidget {
-  final String label, value, selected;
-  final VoidCallback onTap;
-  final Color color;
-
-  const _ToggleBtn({required this.label, required this.value, required this.selected, required this.onTap, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    final isActive = value == selected;
-    return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          decoration: BoxDecoration(
-            color: isActive ? color.withOpacity(0.15) : Colors.transparent,
-            borderRadius: BorderRadius.circular(9),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            style: TextStyle(
-              color: isActive ? color : AppColors.textMuted,
-              fontSize: 13,
-              fontWeight: isActive ? FontWeight.w700 : FontWeight.w400,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _WeekNavigator extends StatelessWidget {
-  final String label;
-  final VoidCallback onPrev;
-  final VoidCallback? onNext;
-  final Color color;
-
-  const _WeekNavigator({required this.label, required this.onPrev, this.onNext, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        GestureDetector(
-          onTap: onPrev,
-          child: Container(
-            width: 32, height: 32,
-            decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(8), border: Border.all(color: AppColors.surfaceBorder, width: 0.5)),
-            child: const Icon(Icons.chevron_left_rounded, color: AppColors.textSecondary, size: 20),
-          ),
-        ),
-        Expanded(
-          child: Center(
-            child: Text(label, style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w700)),
-          ),
-        ),
-        GestureDetector(
-          onTap: onNext,
-          child: Container(
-            width: 32, height: 32,
-            decoration: BoxDecoration(
-              color: onNext == null ? AppColors.surface.withOpacity(0.4) : AppColors.surface,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: AppColors.surfaceBorder, width: 0.5),
-            ),
-            child: Icon(Icons.chevron_right_rounded, color: onNext == null ? AppColors.textMuted : AppColors.textSecondary, size: 20),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _MonthLabel extends StatelessWidget {
-  final DateTime month;
-  final Color color;
-
-  const _MonthLabel({required this.month, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Text(
-        DateFormat('MMMM yyyy', 'pt_BR').format(month).toUpperCase(),
-        style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w700, letterSpacing: 0.6),
-      ),
-    );
-  }
-}
-
-class _SundayBanner extends StatelessWidget {
-  final double safety;
-  final double maintenance;
-  final double fuel;
-  final double available;
-  final NumberFormat fmt;
-  final Color color;
-  final List<String> labels;
-
-  const _SundayBanner({
-    required this.safety,
-    required this.maintenance,
-    required this.fuel,
-    required this.available,
-    required this.fmt,
-    required this.color,
-    required this.labels,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final total = safety + maintenance + fuel;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [color.withOpacity(0.18), color.withOpacity(0.08)],
-        ),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.withOpacity(0.4), width: 1),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(color: color.withOpacity(0.2), borderRadius: BorderRadius.circular(10)),
-                child: Icon(Icons.savings_rounded, color: color, size: 18),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Fechamento semanal', style: TextStyle(color: color, fontSize: 14, fontWeight: FontWeight.w700)),
-                    Text('Hoje é domingo — hora de depositar os cofrinhos!', style: TextStyle(color: color.withOpacity(0.7), fontSize: 11)),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              _BannerChip(label: labels[0], value: fmt.format(safety), color: AppColors.success),
-              const SizedBox(width: 6),
-              _BannerChip(label: labels[1], value: fmt.format(maintenance), color: AppColors.accent),
-              const SizedBox(width: 6),
-              _BannerChip(label: labels[2], value: fmt.format(fuel), color: const Color(0xFFFFA500)),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: color.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Total a depositar', style: TextStyle(color: color.withOpacity(0.8), fontSize: 12)),
-                Text(fmt.format(total), style: TextStyle(color: color, fontSize: 15, fontWeight: FontWeight.w700)),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _BannerChip extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color color;
-
-  const _BannerChip({required this.label, required this.value, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-        decoration: BoxDecoration(
-          color: color.withOpacity(0.1),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: color.withOpacity(0.2)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label, style: TextStyle(color: color.withOpacity(0.7), fontSize: 9, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 2),
-            Text(value, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w700), overflow: TextOverflow.ellipsis),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SummaryTile extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color color;
-
-  const _SummaryTile({required this.label, required this.value, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Text(label, style: const TextStyle(color: AppColors.textMuted, fontSize: 11), textAlign: TextAlign.center),
-        const SizedBox(height: 4),
-        Text(value, style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w600), textAlign: TextAlign.center),
-      ],
-    );
-  }
-}
-
 class _EntryHistoryTile extends ConsumerWidget {
   final FiorinoEntry entry;
   final NumberFormat fmt;
@@ -1024,115 +559,32 @@ class _EntryHistoryTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isToday = () {
-      final now = DateTime.now();
-      return entry.date.year == now.year && entry.date.month == now.month && entry.date.day == now.day;
-    }();
-
     return Dismissible(
       key: Key(entry.id),
       direction: DismissDirection.endToStart,
       background: Container(
         alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 20),
-        decoration: BoxDecoration(
-          color: AppColors.danger.withOpacity(0.2),
-          borderRadius: BorderRadius.circular(12),
-        ),
+        padding: const EdgeInsets.only(right: 16),
         child: const Icon(Icons.delete_outline_rounded, color: AppColors.danger),
       ),
-      onDismissed: (_) => ref.read(fiorinoProvider.notifier).deleteEntry(entry.id),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isToday ? AppColors.success.withOpacity(0.3) : AppColors.surfaceBorder,
-            width: isToday ? 1 : 0.5,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Text(
-                  DateFormat('dd/MM/yyyy (EEE)', 'pt_BR').format(entry.date),
-                  style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
-                ),
-                if (isToday) ...[
-                  const SizedBox(width: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: AppColors.success.withOpacity(0.15),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Text('hoje', style: TextStyle(color: AppColors.success, fontSize: 10, fontWeight: FontWeight.w600)),
-                  ),
-                ],
-                const Spacer(),
-                Text(fmt.format(entry.amount), style: const TextStyle(color: AppColors.textPrimary, fontSize: 15, fontWeight: FontWeight.w700)),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                _MiniChip(label: '${fmt.format(entry.toSafety)} seg.', color: AppColors.success),
-                const SizedBox(width: 4),
-                _MiniChip(label: '${fmt.format(entry.toMaintenance)} manut.', color: AppColors.accent),
-                const SizedBox(width: 4),
-                _MiniChip(label: '${fmt.format(entry.toFuel)} comb.', color: const Color(0xFFFFA500)),
-                const SizedBox(width: 4),
-                _MiniChip(label: '${fmt.format(entry.available)} livre', color: AppColors.primary),
-              ],
-            ),
-            if (entry.notes != null) ...[
-              const SizedBox(height: 6),
-              Text(entry.notes!, style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
-            ],
+      confirmDismiss: (_) => showDialog<bool>(
+        context: context,
+        builder: (dlg) => AlertDialog(
+          title: const Text('Apagar entrada?'),
+          content: Text('${DateFormat('dd/MM').format(entry.date)} — ${fmt.format(entry.amount)}', style: AppText.body()),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dlg, false), child: const Text('Cancelar')),
+            TextButton(onPressed: () => Navigator.pop(dlg, true), child: const Text('Apagar', style: TextStyle(color: AppColors.danger))),
           ],
         ),
       ),
-    );
-  }
-}
-
-class _MiniChip extends StatelessWidget {
-  final String label;
-  final Color color;
-
-  const _MiniChip({required this.label, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(8),
+      onDismissed: (_) => ref.read(fiorinoProvider.notifier).deleteEntry(entry.id),
+      child: ListRow(
+        leading: DateTile(date: entry.date),
+        title: dayGroupLabel(entry.date, DateTime.now()),
+        detail: entry.notes ?? 'livre ${fmt.format(entry.available)} · comb. ${fmt.format(entry.toFuel)}',
+        trailing: Text(fmt.format(entry.amount), style: AppText.figure(size: 14)),
       ),
-      child: Text(label, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w500)),
-    );
-  }
-}
-
-class _MiniStat extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color color;
-
-  const _MiniStat({required this.label, required this.value, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Text(label, style: TextStyle(color: Colors.white.withOpacity(0.5), fontSize: 10)),
-        const SizedBox(height: 2),
-        Text(value, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600)),
-      ],
     );
   }
 }
@@ -1221,4 +673,25 @@ class _PercentSlider extends StatelessWidget {
       ],
     );
   }
+}
+
+// Pot colors (categorical, always labelled).
+const _cSafety = AppColors.success;
+const _cMaint = AppColors.accent;
+const _cFuel = AppColors.committed;
+const _cFree = AppColors.primary;
+
+class _Pot {
+  final String label;
+  final IconData icon;
+  final Color color;
+  final double percent;
+  final double period;
+  final double total;
+  const _Pot(this.label, this.icon, this.color, this.percent, this.period, this.total);
+
+  String get short => switch (label) {
+        'Caixa de segurança' => 'Segurança',
+        _ => label,
+      };
 }
