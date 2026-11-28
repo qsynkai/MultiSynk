@@ -11,6 +11,7 @@ import 'providers/payment_card_provider.dart';
 import 'providers/shopping_provider.dart';
 import 'providers/studio_provider.dart';
 import 'providers/store_provider.dart';
+import 'providers/settings_provider.dart';
 import 'providers/task_provider.dart';
 import 'providers/vehicle_provider.dart';
 import 'services/sync_service.dart';
@@ -83,6 +84,7 @@ class _MultiSynkAppState extends ConsumerState<MultiSynkApp> with WidgetsBinding
     ref.read(vehicleProvider.notifier).load();
     ref.read(shoppingProvider.notifier).load();
     ref.read(storeProvider.notifier).load();
+    ref.read(reservePercentProvider.notifier).load();
   }
 
   // multisynk://tab/<index> switches tab; multisynk://fiorino opens the Fiorino entry screen.

@@ -36,9 +36,11 @@ class FiorinoState {
   // ── Dinheiro que já entrou (a prazo só conta depois de sacar) ──────────────
   /// Parte "livre" que já está no bolso neste mês: o que entrou no dia (pelo mês do
   /// trabalho) + valores a prazo sacados neste mês. É o que entra no "posso gastar".
-  double get monthAvailableReceived {
-    final now = DateTime.now();
-    bool inMonth(DateTime d) => d.year == now.year && d.month == now.month;
+  double get monthAvailableReceived => availableReceivedIn(DateTime.now());
+
+  /// Same as [monthAvailableReceived] for any month.
+  double availableReceivedIn(DateTime month) {
+    bool inMonth(DateTime d) => d.year == month.year && d.month == month.month;
     var total = 0.0;
     for (final e in entries) {
       if (e.amount <= 0) continue;

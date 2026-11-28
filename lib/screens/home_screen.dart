@@ -20,8 +20,10 @@ import '../services/supabase_service.dart';
 import '../services/widget_service.dart';
 import '../services/sync_service.dart';
 import '../logic/budget.dart';
+import '../logic/money.dart';
 import '../logic/card_bills.dart';
 import '../logic/upcoming.dart';
+import '../logic/store_finance.dart';
 import 'auth_screen.dart';
 import 'household_screen.dart';
 import 'login_screen.dart';
@@ -195,6 +197,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       studioMonthProlabore: studioIncome,
       reservePercent: reservePercent,
     );
+    // Progressão: o que sobrou nos meses fechados do ano + o que este mês guarda.
+    final store = ref.watch(storeProvider);
+    final closed = closedMonthSavings(
+      now: now,
+      transactions: finance.transactions,
+      receivables: finance.receivables,
+      personalFixed: fixedState.personalExpenses,
+      paidFor: (m) => fixedState.paidIds(m.year, m.month),
+      incomeFor: (m) => (
+        fiorino.availableReceivedIn(m),
+        studio.prolaboreIn(m) +
+            storeMonth(month: m, sales: store.sales, studioExpenses: studio.storeAndSharedExpenses, config: store.config).withdrawal,
+      ),
+    );
+    final yearSaved = closed.fold(0.0, (s, m) => s + m.leftover) + budget.reserve;
     final combinedMonthIncome = budget.monthIncome;
     final combinedMonthExpenses = budget.monthExpenses;
     final pendingFixed = budget.pendingFixed;
@@ -343,7 +360,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   cardTotal: cardTotal,
                   now: now,
                   fmt: fmt,
-                  onChangeReserve: () => _showReserveDialog(reservePercent),
+                  yearSaved: yearSaved,
+                  onChangeReserve: () => _showReserveDialog(reservePercent, budget, closed, yearSaved),
                 ),
               ),
             ),
@@ -448,39 +466,77 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  void _showReserveDialog(double current) {
-    showDialog(
+  void _showReserveDialog(double current, BudgetSnapshot budget, List<MonthSaving> closed, double yearSaved) {
+    final fmt = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
+    showModalBottomSheet(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Text('Reserva garantida', style: TextStyle(color: AppColors.textPrimary, fontSize: 16)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Parte da renda do mês que o "posso gastar" nunca libera — sempre sobra no fim do mês.',
-              style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => Consumer(builder: (ctx, ref, _) {
+        final pct = ref.watch(reservePercentProvider);
+        final leftover = budget.leftoverAfterBills;
+        final save = roundCents(leftover * pct);
+        final free = leftover - save;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(20, 16, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final p in ReservePercentNotifier.options)
-                  ChoiceChip(
-                    label: Text('${(p * 100).round()}%'),
-                    selected: (p - current).abs() < 0.001,
-                    onSelected: (_) {
-                      ref.read(reservePercentProvider.notifier).set(p);
-                      Navigator.pop(ctx);
-                    },
+                const SheetTitle('Guardar para progredir', subtitle: 'Vale para os dois celulares'),
+                Text(
+                  'Do que sobra depois das contas fixas, quanto guardar todo mês. '
+                  'O resto é dividido pelas semanas que faltam; gastar não diminui o guardado.',
+                  style: AppText.body(size: 13, color: AppColors.textSecondary),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final p in ReservePercentNotifier.options)
+                      ChoiceChip(
+                        label: Text('${(p * 100).round()}%'),
+                        selected: (p - pct).abs() < 0.001,
+                        onSelected: (_) => ref.read(reservePercentProvider.notifier).set(p),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(color: AppColors.surfaceLight, borderRadius: BorderRadius.circular(AppRadius.control)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('ESTE MÊS', style: AppText.label()),
+                      const SizedBox(height: 6),
+                      _ReserveLine('Renda que já entrou', fmt.format(budget.monthIncome)),
+                      _ReserveLine('Contas fixas do mês', '− ${fmt.format(budget.fixedTotal)}'),
+                      _ReserveLine('Sobra', fmt.format(leftover), bold: true),
+                      _ReserveLine('Guardar ${(pct * 100).round()}%', fmt.format(save), color: AppColors.success, bold: true),
+                      _ReserveLine('Para gastar no mês (${(100 - pct * 100).round()}%)', fmt.format(free), color: AppColors.primaryLight),
+                    ],
                   ),
+                ),
+                const SizedBox(height: 14),
+                Text('PROGRESSÃO ${DateTime.now().year}', style: AppText.label()),
+                const SizedBox(height: 6),
+                for (final m in closed)
+                  _ReserveLine(toBeginningOfSentenceCase(DateFormat('MMMM', 'pt_BR').format(m.month)) ?? '',
+                      'sobrou ${fmt.format(m.leftover)}'),
+                _ReserveLine('Este mês (guardando)', fmt.format(save)),
+                const Divider(height: 16),
+                _ReserveLine('Guardado no ano', fmt.format(yearSaved - budget.reserve + save), bold: true, color: AppColors.success),
+                const SizedBox(height: 4),
+                Text('Meses fechados contam o que realmente sobrou (renda − gastos − contas).',
+                    style: AppText.body(size: 11, color: AppColors.textMuted)),
               ],
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      }),
     );
   }
 
@@ -707,6 +763,7 @@ class _SpendHero extends StatelessWidget {
   final double cardTotal;
   final DateTime now;
   final NumberFormat fmt;
+  final double yearSaved;
   final VoidCallback onChangeReserve;
 
   const _SpendHero({
@@ -715,6 +772,7 @@ class _SpendHero extends StatelessWidget {
     required this.cardTotal,
     required this.now,
     required this.fmt,
+    required this.yearSaved,
     required this.onChangeReserve,
   });
 
@@ -755,7 +813,7 @@ class _SpendHero extends StatelessWidget {
     } else {
       tone = Tone.good;
       icon = Icons.check_circle_outline_rounded;
-      status = 'Tudo em dia. A reserva do mês está garantida.';
+      status = 'Tudo em dia. O guardado do mês está garantido.';
     }
 
     return Panel(
@@ -793,7 +851,7 @@ class _SpendHero extends StatelessWidget {
           const SizedBox(height: AppSpace.xs),
           Text(
             budget.spendable > 0
-                ? '${fmt.format(budget.spendable)} livres até o fim do mês, já sem a reserva, '
+                ? '${fmt.format(budget.spendable)} livres até o fim do mês, já sem o guardado, '
                     'divididos em ${budget.weeksLeft} semana${budget.weeksLeft > 1 ? 's' : ''}. Só conta dinheiro que já entrou.'
                 : 'Sem dinheiro livre no mês depois de gastos, fixas e reserva. Só conta dinheiro que já entrou.',
             style: AppText.body(size: 12, color: AppColors.textMuted),
@@ -806,7 +864,7 @@ class _SpendHero extends StatelessWidget {
             segments: [
               MeterSegment('Gasto', budget.monthExpenses, AppColors.spent),
               MeterSegment('Fixas a pagar', budget.pendingFixed, AppColors.committed),
-              MeterSegment('Reserva', budget.reserve, AppColors.reserve),
+              MeterSegment('Guardar', budget.reserve, AppColors.reserve),
               MeterSegment('Livre', budget.spendable > 0 ? budget.spendable : 0, AppColors.primary),
             ],
           ),
@@ -828,10 +886,17 @@ class _SpendHero extends StatelessWidget {
                 icon: Icons.savings_outlined,
                 tone: Tone.good,
                 label: reservePercent > 0
-                    ? 'Reserva ${(reservePercent * 100).round()}% · ${fmt.format(budget.reserve)}'
-                    : 'Sem reserva · ajustar',
+                    ? 'Guardar ${(reservePercent * 100).round()}% da sobra · ${fmt.format(budget.reserve)}'
+                    : 'Sem guardar · ajustar',
                 onTap: onChangeReserve,
               ),
+              if (yearSaved > 0)
+                StatusChip(
+                  icon: Icons.trending_up_rounded,
+                  tone: Tone.good,
+                  label: 'No ano: ${fmt.format(yearSaved)}',
+                  onTap: onChangeReserve,
+                ),
               if (budget.weeklyIfReceived > 0)
                 StatusChip(
                   icon: Icons.schedule_rounded,
@@ -1156,6 +1221,29 @@ class _BillsCountdown extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+
+class _ReserveLine extends StatelessWidget {
+  final String label;
+  final String value;
+  final bool bold;
+  final Color? color;
+  const _ReserveLine(this.label, this.value, {this.bold = false, this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(children: [
+        Expanded(
+          child: Text(label,
+              style: AppText.body(size: 13, color: bold ? AppColors.textPrimary : AppColors.textSecondary, weight: bold ? FontWeight.w700 : FontWeight.w500)),
+        ),
+        Text(value, style: AppText.figure(size: bold ? 14.5 : 13.5, color: color ?? AppColors.textPrimary)),
+      ]),
     );
   }
 }

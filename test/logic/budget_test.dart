@@ -233,4 +233,50 @@ void main() {
     expect(b.spendable, 3400);
     expect(b.weeklyBudget, 3400, reason: 'even in the last week, 600 stays untouched');
   });
+
+  test('reserva = % da sobra depois das contas fixas; gastos variáveis não a diminuem', () {
+    // Sobra de R$ 1.000 depois das contas → guarda 30% (300) e libera 70% (700) no mês.
+    List<Transaction> txs(double spent) => [
+          tx('salary', 2500, DateTime(2026, 11, 2), type: TransactionType.income),
+          if (spent > 0) tx('mercado', spent, DateTime(2026, 11, 3)),
+        ];
+    const fixed = [
+      FixedExpense(id: 'rent', description: 'Aluguel', amount: 1200, scope: 'personal'),
+      FixedExpense(id: 'luz', description: 'Luz', amount: 300, scope: 'personal'),
+      FixedExpense(id: 'old', description: 'Cancelado', amount: 999, scope: 'personal', isActive: false),
+    ];
+    final start = computeBudget(
+      now: DateTime(2026, 11, 2, 9), // segunda → 5 semanas tocando novembro
+      transactions: txs(0),
+      receivables: const [],
+      personalFixed: fixed,
+      paidFixedExpenseIds: const {'rent'},
+      reservePercent: 0.30,
+    );
+    expect(start.fixedTotal, 1500);
+    expect(start.leftoverAfterBills, 1000);
+    expect(start.reserve, 300);
+    expect(start.spendable, 700);
+    expect(start.weeklyBudget, 140, reason: '700 ÷ 5 semanas');
+
+    final afterSpending = computeBudget(
+      now: DateTime(2026, 11, 2, 9),
+      transactions: txs(200),
+      receivables: const [],
+      personalFixed: fixed,
+      paidFixedExpenseIds: const {'rent'},
+      reservePercent: 0.30,
+    );
+    expect(afterSpending.reserve, 300, reason: 'gastar não diminui o guardado');
+    expect(afterSpending.spendable, 500);
+
+    final tight = computeBudget(
+      now: DateTime(2026, 11, 2, 9),
+      transactions: [tx('salary', 1000, DateTime(2026, 11, 2), type: TransactionType.income)],
+      receivables: const [],
+      personalFixed: fixed,
+      reservePercent: 0.30,
+    );
+    expect(tight.reserve, 0, reason: 'renda não cobre as contas: nada para guardar');
+  });
 }

@@ -48,6 +48,13 @@ class StudioState {
   double get monthAvailable => monthRevenue * config.availablePercent - monthExpenses;
   double get monthProlabore => monthAvailable.clamp(0.0, double.infinity);
 
+  /// Pró-labore of any month (revenue × available % − atendimento expenses), never negative.
+  double prolaboreIn(DateTime month) {
+    final list = entries.where((e) => e.date.year == month.year && e.date.month == month.month);
+    final revenue = list.where((e) => e.isRevenue).fold(0.0, (s, e) => s + e.amount);
+    return (revenue * config.availablePercent - _exp(list)).clamp(0.0, double.infinity);
+  }
+
   // ── Totais históricos ────────────────────────────────────────
   double get totalRevenue  => entries.where((e) => e.isRevenue).fold(0, (s, e) => s + e.amount);
   double get totalExpenses => _exp(entries);

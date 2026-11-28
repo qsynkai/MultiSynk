@@ -28,7 +28,11 @@ class BudgetSnapshot {
   final double weekSpent;
   final int weeksLeft;
 
-  /// Part of this month's income that is never offered for spending (always left over).
+  /// All fixed bills of the month (paid or still to pay).
+  final double fixedTotal;
+
+  /// Part of the month's leftover (income − fixed bills) that is never offered for spending:
+  /// it is saved for financial progress. Variable spending never shrinks it.
   final double reserve;
 
   const BudgetSnapshot({
@@ -38,8 +42,12 @@ class BudgetSnapshot {
     required this.pendingFixed,
     required this.weekSpent,
     required this.weeksLeft,
+    this.fixedTotal = 0,
     this.reserve = 0,
   });
+
+  /// What is left of the income after the month's fixed bills — the base of the reserve.
+  double get leftoverAfterBills => monthIncome - fixedTotal > 0 ? monthIncome - fixedTotal : 0;
 
   /// Projection for the month: counts receivables as if they all arrive (used by Planejamento).
   double get available => monthIncome + receivablesDue - monthExpenses - pendingFixed;
@@ -121,8 +129,10 @@ BudgetSnapshot computeBudget({
   // - marked paid but not applied: spent, so it goes into monthExpenses;
   // - neither: still to pay → pendingFixed.
   var pendingFixed = 0.0;
+  var fixedTotal = 0.0;
   for (final fe in personalFixed) {
     if (!fe.isActive) continue;
+    fixedTotal += fe.amount;
     if (transactionIds.contains(fixedExpenseTransactionId(fe.id, now))) continue;
     if (paidFixedExpenseIds.contains(fe.id)) {
       monthExpenses += fe.amount;
@@ -138,6 +148,46 @@ BudgetSnapshot computeBudget({
     pendingFixed: roundCents(pendingFixed),
     weekSpent: roundCents(weekSpent),
     weeksLeft: weeksLeftInMonth(now),
-    reserve: roundCents(monthIncome > 0 ? monthIncome * reservePercent.clamp(0.0, 0.9) : 0),
+    fixedTotal: roundCents(fixedTotal),
+    reserve: roundCents(monthIncome > fixedTotal ? (monthIncome - fixedTotal) * reservePercent.clamp(0.0, 0.9) : 0),
   );
+}
+
+
+/// What really was left over in a closed month (never negative).
+class MonthSaving {
+  final DateTime month;
+  final double leftover;
+  const MonthSaving(this.month, this.leftover);
+}
+
+/// Leftover of each closed month of [now]'s year that had income: income that came in −
+/// everything spent − fixed bills. [incomeFor] gives the business income (Fiorino received,
+/// Studio pró-labore, Loja withdrawal) of a month; [paidFor] the fixed bills marked paid.
+List<MonthSaving> closedMonthSavings({
+  required DateTime now,
+  required List<Transaction> transactions,
+  required List<Receivable> receivables,
+  required List<FixedExpense> personalFixed,
+  required Set<String> Function(DateTime month) paidFor,
+  required (double fiorino, double studio) Function(DateTime month) incomeFor,
+}) {
+  final result = <MonthSaving>[];
+  for (var m = 1; m < now.month; m++) {
+    final month = DateTime(now.year, m);
+    final (fiorino, studio) = incomeFor(month);
+    final b = computeBudget(
+      now: DateTime(now.year, m, daysInMonth(now.year, m), 23),
+      transactions: transactions,
+      receivables: receivables,
+      personalFixed: personalFixed,
+      paidFixedExpenseIds: paidFor(month),
+      fiorinoMonthAvailable: fiorino,
+      studioMonthProlabore: studio,
+      includeOverdueReceivables: false,
+    );
+    if (b.monthIncome <= 0) continue;
+    result.add(MonthSaving(month, b.safeAvailable > 0 ? b.safeAvailable : 0));
+  }
+  return result;
 }

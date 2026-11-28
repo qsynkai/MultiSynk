@@ -42,6 +42,7 @@ const syncTables = <SyncTableSpec>[
   SyncTableSpec('store_products'),
   SyncTableSpec('store_sales'),
   SyncTableSpec('store_config', 'key'),
+  SyncTableSpec('household_settings', 'key'),
 ];
 
 SyncTableSpec syncSpecFor(String table) => syncTables.firstWhere((s) => s.name == table);
@@ -62,7 +63,7 @@ const _seedVehicles = [
 ];
 
 class DatabaseHelper {
-  static const schemaVersion = 14;
+  static const schemaVersion = 15;
 
   static final DatabaseHelper instance = DatabaseHelper._internal();
   DatabaseHelper._internal()
@@ -287,6 +288,21 @@ class DatabaseHelper {
         }
       }
     }
+    if (oldVersion < 15) {
+      await _createSettingsTable(db);
+    }
+  }
+
+  /// Household-wide settings shared by both phones (e.g. how much of the leftover to save).
+  Future<void> _createSettingsTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS household_settings(
+        key TEXT PRIMARY KEY,
+        reserve_percent REAL NOT NULL DEFAULT 0.30,
+        updated_at INTEGER NOT NULL DEFAULT 0,
+        dirty INTEGER NOT NULL DEFAULT 1
+      )
+    ''');
   }
 
   /// Loja tables, shared by fresh installs and upgrades (sync columns included).
@@ -584,6 +600,7 @@ class DatabaseHelper {
     ''');
 
     await _createStoreTables(db);
+    await _createSettingsTable(db);
     await _addSyncSchema(db, stampExisting: false);
 
     // Seed rows keep updated_at = 0 so any real edit (local or from the household) wins.
@@ -743,6 +760,16 @@ class DatabaseHelper {
   }
 
   Future<void> deleteFiorinoEntry(String id) => _remove('fiorino_entries', [id]);
+
+  // ── Configurações da casa ───────────────────────────────────────────────────
+  Future<double?> getReservePercent() async {
+    final db = await database;
+    final rows = await db.query('household_settings', where: 'key = ?', whereArgs: ['household']);
+    return rows.isEmpty ? null : asDouble(rows.first['reserve_percent'], 0.30);
+  }
+
+  Future<void> saveReservePercent(double v) =>
+      _put('household_settings', {'key': 'household', 'reserve_percent': v}, pk: 'key');
 
   // ── Loja ────────────────────────────────────────────────────────────────────
   Future<List<StoreProduct>> getStoreProducts() async {
