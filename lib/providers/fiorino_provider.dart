@@ -33,6 +33,31 @@ class FiorinoState {
   double get monthToFuel        => thisMonthEntries.fold(0, (s, e) => s + e.toFuel);
   double get monthAvailable     => thisMonthEntries.fold(0, (s, e) => s + e.available);
 
+  // ── Dinheiro que já entrou (a prazo só conta depois de sacar) ──────────────
+  /// Parte "livre" que já está no bolso neste mês: o que entrou no dia (pelo mês do
+  /// trabalho) + valores a prazo sacados neste mês. É o que entra no "posso gastar".
+  double get monthAvailableReceived {
+    final now = DateTime.now();
+    bool inMonth(DateTime d) => d.year == now.year && d.month == now.month;
+    var total = 0.0;
+    for (final e in entries) {
+      if (e.amount <= 0) continue;
+      final freeShare = e.available / e.amount;
+      if (inMonth(e.date)) total += e.receivedOnDay * freeShare;
+      if (e.hasPending && e.receivedAt != null && inMonth(e.receivedAt!)) total += e.pendingAmount * freeShare;
+    }
+    return total;
+  }
+
+  /// Valores a prazo ainda não sacados.
+  List<FiorinoEntry> get openPending =>
+      entries.where((e) => e.isPendingOpen).toList()
+        ..sort((a, b) => (a.availableOn ?? a.date).compareTo(b.availableOn ?? b.date));
+  double get pendingTotal => openPending.fold(0.0, (s, e) => s + e.pendingAmount);
+
+  double receivedIn(List<FiorinoEntry> list) => list.fold(0.0, (s, e) => s + e.receivedOnDay);
+  double pendingIn(List<FiorinoEntry> list) => list.fold(0.0, (s, e) => s + e.pendingAmount);
+
   // Totais da semana (weekStart = segunda-feira da semana)
   List<FiorinoEntry> weekEntries(DateTime weekStart) {
     final weekEnd = weekStart.add(const Duration(days: 7));
@@ -83,7 +108,8 @@ class FiorinoNotifier extends StateNotifier<FiorinoState> {
     state = FiorinoState(entries: entries, config: config);
   }
 
-  Future<void> addEntry(double amount, {String? notes, DateTime? date, double? km, double? fuelSpent}) async {
+  Future<void> addEntry(double amount,
+      {String? notes, DateTime? date, double? km, double? fuelSpent, double pendingAmount = 0, String? pendingSource, DateTime? availableOn}) async {
     final entry = FiorinoEntry(
       id: const Uuid().v4(),
       amount: amount,
@@ -94,6 +120,9 @@ class FiorinoNotifier extends StateNotifier<FiorinoState> {
       fuelPercent: state.config.fuelPercent,
       km: km,
       fuelSpent: fuelSpent,
+      pendingAmount: pendingAmount,
+      pendingSource: pendingAmount > 0 ? pendingSource : null,
+      availableOn: pendingAmount > 0 ? availableOn : null,
     );
     await DatabaseHelper.instance.insertFiorinoEntry(entry);
     await load();
@@ -102,6 +131,15 @@ class FiorinoNotifier extends StateNotifier<FiorinoState> {
   /// Saves changes to an existing entry (same id, so it upserts and syncs).
   Future<void> updateEntry(FiorinoEntry entry) async {
     await DatabaseHelper.instance.insertFiorinoEntry(entry);
+    await load();
+  }
+
+  /// Marks every open a-prazo amount in [ids] as withdrawn now.
+  Future<void> markWithdrawn(List<String> ids, {DateTime? when}) async {
+    final at = when ?? DateTime.now();
+    for (final e in state.entries.where((e) => ids.contains(e.id) && e.isPendingOpen)) {
+      await DatabaseHelper.instance.insertFiorinoEntry(e.copyWith(receivedAt: at));
+    }
     await load();
   }
 

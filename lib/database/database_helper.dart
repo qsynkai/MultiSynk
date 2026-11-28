@@ -62,7 +62,7 @@ const _seedVehicles = [
 ];
 
 class DatabaseHelper {
-  static const schemaVersion = 13;
+  static const schemaVersion = 14;
 
   static final DatabaseHelper instance = DatabaseHelper._internal();
   DatabaseHelper._internal()
@@ -273,6 +273,20 @@ class DatabaseHelper {
         await db.execute('ALTER TABLE studio_entries ADD COLUMN business TEXT');
       }
     }
+    if (oldVersion < 14) {
+      // Fiorino: parte do ganho a prazo (ex.: Lalamove) e quando foi sacada.
+      for (final c in const [
+        ('pending_amount', 'REAL NOT NULL DEFAULT 0'),
+        ('pending_source', 'TEXT'),
+        ('available_on', 'TEXT'),
+        ('received_at', 'TEXT'),
+      ]) {
+        final (column, type) = c;
+        if (!await _hasColumn(db, 'fiorino_entries', column)) {
+          await db.execute('ALTER TABLE fiorino_entries ADD COLUMN $column $type');
+        }
+      }
+    }
   }
 
   /// Loja tables, shared by fresh installs and upgrades (sync columns included).
@@ -462,7 +476,11 @@ class DatabaseHelper {
         maintenance_percent REAL NOT NULL DEFAULT 0.10,
         fuel_percent REAL NOT NULL DEFAULT 0.20,
         km REAL,
-        fuel_spent REAL
+        fuel_spent REAL,
+        pending_amount REAL NOT NULL DEFAULT 0,
+        pending_source TEXT,
+        available_on TEXT,
+        received_at TEXT
       )
     ''');
 

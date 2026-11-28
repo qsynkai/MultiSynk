@@ -191,7 +191,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       receivables: finance.receivables,
       personalFixed: fixedState.personalExpenses,
       paidFixedExpenseIds: fixedState.paidIds(now.year, now.month),
-      fiorinoMonthAvailable: fiorino.monthAvailable,
+      fiorinoMonthAvailable: fiorino.monthAvailableReceived,
       studioMonthProlabore: studioIncome,
       reservePercent: reservePercent,
     );
@@ -288,7 +288,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       onTap: () => _showAiAnalysis(
                         context,
                         monthIncome: combinedMonthIncome,
-                        fiorinoMonthAvailable: fiorino.monthAvailable,
+                        fiorinoMonthAvailable: fiorino.monthAvailableReceived,
                         studioMonthProlabore: studioIncome,
                         monthExpenses: combinedMonthExpenses,
                         weekExpenses: budget.weekSpent,
@@ -371,7 +371,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           value: fiorino.todayEntry != null ? fmt.format(fiorino.todayEntry!.amount) : 'Lançar hoje',
                           caption: fiorino.todayEntry != null
                               ? 'Entrada registrada'
-                              : 'Mês: ${fmt.format(fiorino.monthAvailable)} livre',
+                              : 'Mês: ${fmt.format(fiorino.monthAvailableReceived)} livre',
                           done: fiorino.todayEntry != null,
                           color: AppColors.accent,
                           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FiorinoScreen())),

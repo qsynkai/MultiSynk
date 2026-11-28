@@ -105,6 +105,15 @@ class _FiorinoScreenState extends ConsumerState<FiorinoScreen> {
               ),
             ),
 
+            // A receber (a prazo)
+            if (state.openPending.isNotEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.md, AppSpace.gutter, 0),
+                  child: _PendingPanel(state: state, fmt: fmt),
+                ),
+              ),
+
             // Período
             SliverToBoxAdapter(
               child: Padding(
@@ -164,6 +173,14 @@ class _FiorinoScreenState extends ConsumerState<FiorinoScreen> {
                       const SizedBox(height: 4),
                       Text('$days dia${days == 1 ? '' : 's'} trabalhado${days == 1 ? '' : 's'} · média ${fmt.format(avg)} por dia',
                           style: AppText.body(size: 12.5, color: AppColors.textMuted)),
+                      if (state.pendingIn(displayEntries) > 0)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(
+                            'entrou no dia ${fmt.format(state.receivedIn(displayEntries))} · a prazo ${fmt.format(state.pendingIn(displayEntries))}',
+                            style: AppText.body(size: 12, color: AppColors.textMuted),
+                          ),
+                        ),
                       const SizedBox(height: AppSpace.lg),
                       MonthMeter(
                         fmt: fmt,
@@ -392,6 +409,17 @@ class _DailyEntryCard extends ConsumerWidget {
           const SizedBox(height: AppSpace.sm),
           if (hasEntry) ...[
             Text(fmt.format(today.amount), style: AppText.money(30, weight: FontWeight.w700)),
+            if (today.hasPending)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  today.receivedAt != null
+                      ? 'Entrou ${fmt.format(today.receivedOnDay)} no dia · ${fmt.format(today.pendingAmount)} ${today.pendingSource ?? 'a prazo'} já sacado'
+                      : 'Entrou ${fmt.format(today.receivedOnDay)} no dia · ${fmt.format(today.pendingAmount)} ${today.pendingSource ?? 'a prazo'} '
+                          'para sacar ${DateFormat('EEE dd/MM', 'pt_BR').format(today.availableOn ?? today.date)}',
+                  style: AppText.body(size: 12.5, color: today.receivedAt != null ? AppColors.success : AppColors.warning),
+                ),
+              ),
             const SizedBox(height: AppSpace.md),
             MonthMeter(
               fmt: fmt,
@@ -617,6 +645,7 @@ String _historyDetail(FiorinoEntry e, FiorinoConfig c, NumberFormat fmt) {
   final parts = <String>[
     if (day != null) '${_kmText(day.km)} · comb. ${fmt.format(day.cost)}' else 'sem km · toque para informar',
     if (e.fuelSpent != null && e.fuelSpent! > 0) 'abasteceu ${fmt.format(e.fuelSpent)}',
+    if (e.isPendingOpen) '${fmt.format(e.pendingAmount)} a receber',
     if (e.notes != null && e.notes!.isNotEmpty) e.notes!,
   ];
   return parts.join(' · ');
@@ -862,6 +891,11 @@ void showFiorinoEntrySheet(BuildContext context, WidgetRef ref, FiorinoState sta
   final fuelCtrl = TextEditingController(text: money(existing?.fuelSpent));
   final notesCtrl = TextEditingController(text: existing?.notes ?? '');
   DateTime selectedDate = existing?.date ?? DateTime.now();
+  // Parte a prazo (ex.: Lalamove libera para saque na semana seguinte).
+  bool hasPending = existing?.hasPending ?? false;
+  final pendingCtrl = TextEditingController(text: existing != null && existing.hasPending ? money(existing.pendingAmount) : '');
+  String pendingSource = existing?.pendingSource ?? 'Lalamove';
+  DateTime? availableOn = existing?.availableOn;
   final fmt = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
   final config = state.config;
   bool sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
@@ -933,11 +967,107 @@ void showFiorinoEntrySheet(BuildContext context, WidgetRef ref, FiorinoState sta
                 TextField(
                   controller: amountCtrl,
                   style: AppText.money(26, weight: FontWeight.w700),
-                  decoration: const InputDecoration(labelText: 'Quanto entrou?', prefixText: 'R\$ ', hintText: '0,00'),
+                  decoration: const InputDecoration(labelText: 'Quanto fez no dia (total)?', prefixText: 'R\$ ', hintText: '0,00'),
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   autofocus: existing == null,
                   onChanged: (_) => setState(() {}),
                 ),
+                const SizedBox(height: 12),
+                SegmentedChoice<bool>(
+                  selected: hasPending,
+                  onChanged: (v) => setState(() {
+                    hasPending = v;
+                    if (v && availableOn == null) availableOn = nextPayoutDay(selectedDate);
+                  }),
+                  options: const [
+                    (false, 'Recebi tudo', Icons.check_circle_rounded, AppColors.success),
+                    (true, 'Parte a prazo', Icons.schedule_rounded, AppColors.warning),
+                  ],
+                ),
+                if (hasPending) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: pendingCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          decoration: const InputDecoration(labelText: 'Quanto ficou a prazo', prefixText: 'R\$ '),
+                          onChanged: (_) => setState(() {}),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Material(
+                          color: AppColors.surfaceLight,
+                          borderRadius: BorderRadius.circular(AppRadius.control),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(AppRadius.control),
+                            onTap: () async {
+                              final picked = await showDatePicker(
+                                context: ctx,
+                                initialDate: availableOn ?? nextPayoutDay(selectedDate),
+                                firstDate: DateTime(2024),
+                                lastDate: DateTime.now().add(const Duration(days: 120)),
+                              );
+                              if (picked != null) setState(() => availableOn = picked);
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Libera para saque', style: AppText.body(size: 11, color: AppColors.textMuted)),
+                                  const SizedBox(height: 2),
+                                  Text(DateFormat('EEE, dd/MM', 'pt_BR').format(availableOn ?? nextPayoutDay(selectedDate)),
+                                      style: AppText.body(size: 14, color: AppColors.textPrimary, weight: FontWeight.w600)),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final src in const ['Lalamove', 'Outro app'])
+                        ChoiceChip(
+                          label: Text(src),
+                          selected: pendingSource == src,
+                          onSelected: (_) => setState(() => pendingSource = src),
+                          showCheckmark: false,
+                        ),
+                      if (amount > 0)
+                        ActionChip(
+                          label: const Text('Tudo a prazo'),
+                          onPressed: () => setState(() => pendingCtrl.text = money(amount)),
+                        ),
+                    ],
+                  ),
+                  Builder(builder: (_) {
+                    final pending = (parseMoney(pendingCtrl.text) ?? 0).clamp(0.0, amount);
+                    if (amount <= 0 || pending <= 0) return const SizedBox.shrink();
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.payments_rounded, size: 16, color: AppColors.success),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              'Entrou no dia ${fmt.format(amount - pending)} · a receber ${fmt.format(pending)} '
+                              '($pendingSource, ${DateFormat('dd/MM', 'pt_BR').format(availableOn ?? nextPayoutDay(selectedDate))})',
+                              style: AppText.body(size: 12.5, color: AppColors.textSecondary),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                ],
                 const SizedBox(height: 12),
                 Row(
                   children: [
@@ -1013,12 +1143,21 @@ void showFiorinoEntrySheet(BuildContext context, WidgetRef ref, FiorinoState sta
                       ? null
                       : () {
                           final fuelSpent = parseMoney(fuelCtrl.text);
+                          final pending = hasPending ? (parseMoney(pendingCtrl.text) ?? 0).clamp(0.0, amount).toDouble() : 0.0;
+                          final payout = pending > 0 ? (availableOn ?? nextPayoutDay(selectedDate)) : null;
                           final kmValue = km != null && km > 0 ? km : null;
                           final spentValue = fuelSpent != null && fuelSpent > 0 ? fuelSpent : null;
                           final notes = notesCtrl.text.trim().isEmpty ? null : notesCtrl.text.trim();
                           final notifier = ref.read(fiorinoProvider.notifier);
                           if (existing == null) {
-                            notifier.addEntry(amount, notes: notes, date: selectedDate, km: kmValue, fuelSpent: spentValue);
+                            notifier.addEntry(amount,
+                                notes: notes,
+                                date: selectedDate,
+                                km: kmValue,
+                                fuelSpent: spentValue,
+                                pendingAmount: pending,
+                                pendingSource: pendingSource,
+                                availableOn: payout);
                           } else {
                             notifier.updateEntry(existing.copyWith(
                               amount: amount,
@@ -1029,6 +1168,10 @@ void showFiorinoEntrySheet(BuildContext context, WidgetRef ref, FiorinoState sta
                               clearKm: kmValue == null,
                               fuelSpent: spentValue,
                               clearFuelSpent: spentValue == null,
+                              pendingAmount: pending,
+                              pendingSource: pending > 0 ? pendingSource : null,
+                              availableOn: payout,
+                              clearReceivedAt: pending <= 0,
                             ));
                           }
                           Navigator.pop(ctx);
@@ -1043,4 +1186,111 @@ void showFiorinoEntrySheet(BuildContext context, WidgetRef ref, FiorinoState sta
       },
     ),
   );
+}
+
+
+/// Próximo dia de saque: a segunda-feira da semana seguinte ao trabalho.
+DateTime nextPayoutDay(DateTime workDay) {
+  final d = DateTime(workDay.year, workDay.month, workDay.day);
+  return d.add(Duration(days: 8 - d.weekday));
+}
+
+
+/// Valores a prazo (ex.: saldo Lalamove) ainda não sacados, agrupados pela data de saque.
+class _PendingPanel extends ConsumerWidget {
+  final FiorinoState state;
+  final NumberFormat fmt;
+  const _PendingPanel({required this.state, required this.fmt});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final today = DateTime.now();
+    final todayDate = DateTime(today.year, today.month, today.day);
+    final groups = <String, List<FiorinoEntry>>{};
+    for (final e in state.openPending) {
+      final d = e.availableOn ?? e.date;
+      groups.putIfAbsent('${e.pendingSource ?? 'A prazo'}|${DateTime(d.year, d.month, d.day).toIso8601String()}', () => []).add(e);
+    }
+    return Panel(
+      borderColor: AppColors.warning.withOpacity(0.35),
+      padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.lg, AppSpace.lg, AppSpace.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const IconTile(icon: Icons.schedule_rounded, color: AppColors.warning, size: 34),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('A RECEBER (A PRAZO)', style: AppText.label()),
+                    Text('Só entra no "posso gastar" depois de sacar',
+                        style: AppText.body(size: 11.5, color: AppColors.textMuted)),
+                  ],
+                ),
+              ),
+              Text(fmt.format(state.pendingTotal), style: AppText.figure(size: 16, color: AppColors.warning)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          for (final entry in groups.entries) ...[
+            const Divider(height: 1),
+            Builder(builder: (_) {
+              final list = entry.value;
+              final source = entry.key.split('|').first;
+              final when = list.first.availableOn ?? list.first.date;
+              final whenDate = DateTime(when.year, when.month, when.day);
+              final ready = !whenDate.isAfter(todayDate);
+              final total = list.fold(0.0, (s, e) => s + e.pendingAmount);
+              final days = whenDate.difference(todayDate).inDays;
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Row(
+                  children: [
+                    DateTile(date: when, tone: ready ? Tone.good : Tone.warn, width: 42),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(fmt.format(total), style: AppText.figure(size: 15)),
+                          Text(
+                            '$source · ${list.length} dia${list.length == 1 ? '' : 's'} · '
+                            '${ready ? 'já pode sacar' : (days == 1 ? 'libera amanhã' : 'libera em $days dias')}',
+                            style: AppText.body(size: 11.5, color: ready ? AppColors.success : AppColors.textMuted),
+                          ),
+                        ],
+                      ),
+                    ),
+                    FilledButton.tonal(
+                      onPressed: () => showDialog(
+                        context: context,
+                        builder: (d) => AlertDialog(
+                          title: Text('Sacou ${fmt.format(total)}?'),
+                          content: Text('Marca como recebido hoje. A parte livre entra no "posso gastar".', style: AppText.body()),
+                          actions: [
+                            TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancelar')),
+                            TextButton(
+                              onPressed: () {
+                                Navigator.pop(d);
+                                ref.read(fiorinoProvider.notifier).markWithdrawn([for (final e in list) e.id]);
+                              },
+                              child: const Text('Saquei'),
+                            ),
+                          ],
+                        ),
+                      ),
+                      child: const Text('Saquei'),
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ],
+        ],
+      ),
+    );
+  }
 }
