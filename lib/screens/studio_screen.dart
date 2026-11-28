@@ -16,6 +16,8 @@ import '../models/payment_card.dart';
 import '../providers/finance_provider.dart';
 import '../providers/payment_card_provider.dart';
 import '../widgets/payment_method_selector.dart';
+import '../providers/store_provider.dart';
+import 'store_screen.dart';
 
 const _studioRose = Color(0xFFE38BB0);
 
@@ -137,6 +139,14 @@ class _StudioScreenState extends ConsumerState<StudioScreen> with SingleTickerPr
                   tooltip: 'Percentuais dos cofrinhos',
                   onTap: () => _showStudioConfigSheet(context, state),
                 ),
+              ),
+            ),
+
+            // Loja (roupas e bijuterias) — caixa separado
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.md, AppSpace.gutter, 0),
+                child: const StoreEntryCard(),
               ),
             ),
 
@@ -412,6 +422,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> with SingleTickerPr
     final amountCtrl = TextEditingController();
     final notesCtrl = TextEditingController();
     String? selectedCategory = isRevenue ? null : _expenseCategories.first;
+    bool shared = false; // gasto compartilhado com a Loja
     DateTime selectedDate = DateTime.now();
     final cfgFmt = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
     PaymentMethod? paymentMethod;
@@ -588,6 +599,27 @@ class _StudioScreenState extends ConsumerState<StudioScreen> with SingleTickerPr
                     ),
                   ],
 
+                  // Despesa: de quem é o gasto
+                  if (!isRevenue) ...[
+                    const SizedBox(height: 12),
+                    SegmentedChoice<bool>(
+                      selected: shared,
+                      onChanged: (v) => setState(() => shared = v),
+                      options: const [
+                        (false, 'Atendimentos', Icons.spa_rounded, _studioRose),
+                        (true, 'Compartilhado', Icons.call_split_rounded, AppColors.accent),
+                      ],
+                    ),
+                    if (shared)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          'Dividido com a Loja: ${(ref.read(storeProvider).config.sharedPercent * 100).round()}% vai para a Loja (ajuste na Loja).',
+                          style: AppText.body(size: 11.5, color: AppColors.textMuted),
+                        ),
+                      ),
+                  ],
+
                   // Despesa: categorias
                   if (!isRevenue) ...[
                     const SizedBox(height: 12),
@@ -659,6 +691,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> with SingleTickerPr
                           installments: count,
                           installmentNumber: i + 1,
                           installmentGroupId: groupId,
+                          business: !isRevenue && shared ? bizShared : null,
                         );
 
                         // Cria Transaction correspondente no Finanças para aparecer na fatura do cartão
@@ -1296,6 +1329,7 @@ class _EntryList extends ConsumerWidget {
                   installments: entry.installments,
                   installmentNumber: entry.installmentNumber,
                   installmentGroupId: entry.installmentGroupId,
+                  business: entry.business,
                 ));
                 Navigator.pop(ctx);
               },
@@ -1311,10 +1345,16 @@ class _EntryList extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (entries.isEmpty) {
-      return const EmptyState(
-        icon: Icons.receipt_long_outlined,
-        title: 'Nenhum lançamento no período',
-        hint: 'Registre o faturamento do dia ou um gasto do estúdio.',
+      // Scrollable so it never overflows when the header above is tall.
+      return ListView(
+        padding: const EdgeInsets.only(bottom: 32),
+        children: const [
+          EmptyState(
+            icon: Icons.receipt_long_outlined,
+            title: 'Nenhum lançamento no período',
+            hint: 'Registre o faturamento do dia ou um gasto do estúdio.',
+          ),
+        ],
       );
     }
     final now = DateTime.now();
@@ -1386,6 +1426,7 @@ class _EntryList extends ConsumerWidget {
         title: entry.description,
         detail: [
           isRevenue ? 'Faturamento' : (entry.category ?? 'Gasto'),
+          if (entry.isShared) 'compartilhado',
           if (entry.cardId != null) 'no cartão',
           if (entry.installments > 1) 'parcela ${entry.installmentNumber}/${entry.installments}',
         ].join(' · '),

@@ -8,6 +8,7 @@ import '../models/vehicle.dart';
 import '../models/task.dart';
 import '../models/receivable.dart';
 import '../models/fiorino_entry.dart';
+import '../models/store.dart';
 import '../models/studio_entry.dart';
 import '../models/studio_config.dart';
 import '../models/fixed_expense.dart';
@@ -38,6 +39,9 @@ const syncTables = <SyncTableSpec>[
   SyncTableSpec('payment_cards'),
   SyncTableSpec('card_bill_payments'),
   SyncTableSpec('shopping_items'),
+  SyncTableSpec('store_products'),
+  SyncTableSpec('store_sales'),
+  SyncTableSpec('store_config', 'key'),
 ];
 
 SyncTableSpec syncSpecFor(String table) => syncTables.firstWhere((s) => s.name == table);
@@ -58,7 +62,7 @@ const _seedVehicles = [
 ];
 
 class DatabaseHelper {
-  static const schemaVersion = 12;
+  static const schemaVersion = 13;
 
   static final DatabaseHelper instance = DatabaseHelper._internal();
   DatabaseHelper._internal()
@@ -262,6 +266,69 @@ class DatabaseHelper {
         }
       }
     }
+    if (oldVersion < 13) {
+      // Loja (roupas e bijuterias) + gastos do Studio separados por negócio.
+      await _createStoreTables(db);
+      if (!await _hasColumn(db, 'studio_entries', 'business')) {
+        await db.execute('ALTER TABLE studio_entries ADD COLUMN business TEXT');
+      }
+    }
+  }
+
+  /// Loja tables, shared by fresh installs and upgrades (sync columns included).
+  Future<void> _createStoreTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS store_products(
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        kind TEXT NOT NULL DEFAULT 'Roupa',
+        size TEXT,
+        color TEXT,
+        cost REAL NOT NULL DEFAULT 0,
+        price REAL NOT NULL DEFAULT 0,
+        stock INTEGER NOT NULL DEFAULT 0,
+        notes TEXT,
+        created_at TEXT NOT NULL,
+        updated_at INTEGER NOT NULL DEFAULT 0,
+        dirty INTEGER NOT NULL DEFAULT 1
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS store_sales(
+        id TEXT PRIMARY KEY,
+        group_id TEXT NOT NULL,
+        date TEXT NOT NULL,
+        product_id TEXT,
+        name TEXT NOT NULL,
+        quantity INTEGER NOT NULL DEFAULT 1,
+        unit_price REAL NOT NULL,
+        unit_cost REAL NOT NULL DEFAULT 0,
+        discount REAL NOT NULL DEFAULT 0,
+        pay TEXT NOT NULL DEFAULT 'pix',
+        installments INTEGER NOT NULL DEFAULT 1,
+        fee_percent REAL NOT NULL DEFAULT 0,
+        client_name TEXT,
+        from_appointment INTEGER NOT NULL DEFAULT 0,
+        paid_at TEXT,
+        updated_at INTEGER NOT NULL DEFAULT 0,
+        dirty INTEGER NOT NULL DEFAULT 1
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS store_config(
+        key TEXT PRIMARY KEY,
+        markup REAL NOT NULL DEFAULT 2.2,
+        min_margin REAL NOT NULL DEFAULT 0.30,
+        fee_debit REAL NOT NULL DEFAULT 0.0199,
+        fee_credit REAL NOT NULL DEFAULT 0.0499,
+        fee_credit_installments REAL NOT NULL DEFAULT 0.0899,
+        reserve_percent REAL NOT NULL DEFAULT 0.10,
+        shared_percent REAL NOT NULL DEFAULT 0,
+        round_to_90 INTEGER NOT NULL DEFAULT 1,
+        updated_at INTEGER NOT NULL DEFAULT 0,
+        dirty INTEGER NOT NULL DEFAULT 1
+      )
+    ''');
   }
 
   Future<bool> _tableExists(DatabaseExecutor db, String table) async {
@@ -423,7 +490,8 @@ class DatabaseHelper {
         card_id TEXT,
         installments INTEGER NOT NULL DEFAULT 1,
         installment_number INTEGER NOT NULL DEFAULT 1,
-        installment_group_id TEXT
+        installment_group_id TEXT,
+        business TEXT
       )
     ''');
 
@@ -497,6 +565,7 @@ class DatabaseHelper {
       )
     ''');
 
+    await _createStoreTables(db);
     await _addSyncSchema(db, stampExisting: false);
 
     // Seed rows keep updated_at = 0 so any real edit (local or from the household) wins.
@@ -656,6 +725,35 @@ class DatabaseHelper {
   }
 
   Future<void> deleteFiorinoEntry(String id) => _remove('fiorino_entries', [id]);
+
+  // ── Loja ────────────────────────────────────────────────────────────────────
+  Future<List<StoreProduct>> getStoreProducts() async {
+    final db = await database;
+    final maps = await db.query('store_products', orderBy: 'name COLLATE NOCASE ASC');
+    return maps.map(StoreProduct.fromMap).toList();
+  }
+
+  Future<void> saveStoreProduct(StoreProduct p) => _put('store_products', p.toMap());
+
+  Future<void> deleteStoreProduct(String id) => _remove('store_products', [id]);
+
+  Future<List<StoreSale>> getStoreSales() async {
+    final db = await database;
+    final maps = await db.query('store_sales', orderBy: 'date DESC');
+    return maps.map(StoreSale.fromMap).toList();
+  }
+
+  Future<void> saveStoreSale(StoreSale sale) => _put('store_sales', sale.toMap());
+
+  Future<void> deleteStoreSales(List<String> ids) => _remove('store_sales', ids);
+
+  Future<StoreConfig> getStoreConfig() async {
+    final db = await database;
+    final maps = await db.query('store_config', where: 'key = ?', whereArgs: ['store_config']);
+    return maps.isEmpty ? const StoreConfig() : StoreConfig.fromMap(maps.first);
+  }
+
+  Future<void> saveStoreConfig(StoreConfig c) => _put('store_config', c.toMap(), pk: 'key');
 
   // ── Studio ──────────────────────────────────────────────────────────────────
   Future<void> insertStudioEntry(StudioEntry entry) => _put('studio_entries', entry.toMap());

@@ -1,6 +1,9 @@
 import 'map_utils.dart';
 import 'transaction.dart' show PaymentMethod;
 
+const bizStore = 'loja';
+const bizShared = 'compartilhado';
+
 class StudioEntry {
   final String id;
   final double amount;
@@ -15,6 +18,9 @@ class StudioEntry {
   final int installmentNumber;
   final String? installmentGroupId;
 
+  /// Which business an expense belongs to: null/'atendimento', 'loja' or 'compartilhado'.
+  final String? business;
+
   const StudioEntry({
     required this.id,
     required this.amount,
@@ -28,7 +34,11 @@ class StudioEntry {
     this.installments = 1,
     this.installmentNumber = 1,
     this.installmentGroupId,
+    this.business,
   });
+
+  bool get isStore => business == bizStore;
+  bool get isShared => business == bizShared;
 
   bool get isRevenue => type == 'revenue';
   bool get isExpense => type == 'expense';
@@ -47,6 +57,7 @@ class StudioEntry {
     'installments': installments,
     'installment_number': installmentNumber,
     'installment_group_id': installmentGroupId,
+    'business': business,
   };
 
   factory StudioEntry.fromMap(Map<String, dynamic> map) => StudioEntry(
@@ -62,5 +73,6 @@ class StudioEntry {
     installments: asInt(map['installments'], 1),
     installmentNumber: asInt(map['installment_number'], 1),
     installmentGroupId: map['installment_group_id'] as String?,
+    business: map['business'] as String?,
   );
 }

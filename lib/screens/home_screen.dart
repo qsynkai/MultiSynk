@@ -8,6 +8,7 @@ import '../providers/finance_provider.dart';
 import '../providers/task_provider.dart';
 import '../providers/fiorino_provider.dart';
 import '../providers/studio_provider.dart';
+import '../providers/store_provider.dart';
 import '../providers/fixed_expense_provider.dart';
 import '../providers/payment_card_provider.dart';
 import '../providers/settings_provider.dart';
@@ -182,6 +183,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     // Renda combinada: Finance (pessoal) + Fiorino disponível + pró-labore do Studio
     final now = DateTime.now();
+    // Studio = pró-labore dos atendimentos + retirada da Loja.
+    final studioIncome = studio.monthProlabore + ref.watch(storeMonthProvider).withdrawal;
     final budget = computeBudget(
       now: now,
       transactions: finance.transactions,
@@ -189,7 +192,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       personalFixed: fixedState.personalExpenses,
       paidFixedExpenseIds: fixedState.paidIds(now.year, now.month),
       fiorinoMonthAvailable: fiorino.monthAvailable,
-      studioMonthProlabore: studio.monthProlabore,
+      studioMonthProlabore: studioIncome,
       reservePercent: reservePercent,
     );
     final combinedMonthIncome = budget.monthIncome;
@@ -286,7 +289,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         context,
                         monthIncome: combinedMonthIncome,
                         fiorinoMonthAvailable: fiorino.monthAvailable,
-                        studioMonthProlabore: studio.monthProlabore,
+                        studioMonthProlabore: studioIncome,
                         monthExpenses: combinedMonthExpenses,
                         weekExpenses: budget.weekSpent,
                         pendingReceivables: budget.receivablesDue,

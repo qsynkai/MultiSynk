@@ -10,6 +10,7 @@ import '../providers/fixed_expense_provider.dart';
 import '../providers/payment_card_provider.dart';
 import '../providers/fiorino_provider.dart';
 import '../providers/studio_provider.dart';
+import '../providers/store_provider.dart';
 import '../models/receivable.dart';
 import '../logic/budget.dart';
 import '../logic/money.dart';
@@ -77,7 +78,7 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
       personalFixed: fixedState.personalExpenses,
       paidFixedExpenseIds: paidFixedIds,
       fiorinoMonthAvailable: _isFuture || _isPast ? 0 : fiorino.monthAvailable,
-      studioMonthProlabore: _isFuture || _isPast ? 0 : studio.monthProlabore,
+      studioMonthProlabore: _isFuture || _isPast ? 0 : studio.monthProlabore + ref.watch(storeMonthProvider).withdrawal,
       includeOverdueReceivables: !_isFuture && !_isPast,
     );
 
