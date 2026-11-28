@@ -83,7 +83,7 @@ class FiorinoNotifier extends StateNotifier<FiorinoState> {
     state = FiorinoState(entries: entries, config: config);
   }
 
-  Future<void> addEntry(double amount, {String? notes, DateTime? date}) async {
+  Future<void> addEntry(double amount, {String? notes, DateTime? date, double? km, double? fuelSpent}) async {
     final entry = FiorinoEntry(
       id: const Uuid().v4(),
       amount: amount,
@@ -92,7 +92,15 @@ class FiorinoNotifier extends StateNotifier<FiorinoState> {
       safetyPercent: state.config.safetyPercent,
       maintenancePercent: state.config.maintenancePercent,
       fuelPercent: state.config.fuelPercent,
+      km: km,
+      fuelSpent: fuelSpent,
     );
+    await DatabaseHelper.instance.insertFiorinoEntry(entry);
+    await load();
+  }
+
+  /// Saves changes to an existing entry (same id, so it upserts and syncs).
+  Future<void> updateEntry(FiorinoEntry entry) async {
     await DatabaseHelper.instance.insertFiorinoEntry(entry);
     await load();
   }

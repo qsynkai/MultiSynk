@@ -133,7 +133,8 @@ void main() {
       await v8.insert('vehicles', {'id': 'fiorino-001', 'name': 'Fiorino', 'brand': 'Fiat', 'model': 'Fiorino', 'color': 'Branca', 'plate': null, 'year': null, 'notes': null});
       // v8 had no studio_entry_id column (added in v11).
       await v8.insert('transactions', tx('old', 123.45).toMap()..remove('studio_entry_id'));
-      await v8.insert('fiorino_config', const FiorinoConfig(safetyPercent: 0.12).toMap());
+      // v8 had no km_per_liter / fuel_price columns (added in v12).
+      await v8.insert('fiorino_config', const FiorinoConfig(safetyPercent: 0.12).toMap()..remove('km_per_liter')..remove('fuel_price'));
       await v8.close();
 
       final h = DatabaseHelper.forTesting(factory: databaseFactoryFfi, path: path, clock: TestClock(77777).call);
@@ -144,6 +145,7 @@ void main() {
       expect((await rawRow(h, 'vehicles', 'meriva-001'))['updated_at'], 77777, reason: 'edited plate is real data');
       expect((await rawRow(h, 'vehicles', 'fiorino-001'))['updated_at'], 0, reason: 'untouched seed');
       expect((await h.getFiorinoConfig()).safetyPercent, 0.12);
+      expect((await h.getFiorinoConfig()).kmPerLiter, 10.0, reason: 'v12 default after upgrade');
       expect(await h.pendingDeletions(), isEmpty);
       final vehicles = await h.getVehicles();
       expect(vehicles.firstWhere((v) => v.id == 'meriva-001').plate, 'ABC1D23');

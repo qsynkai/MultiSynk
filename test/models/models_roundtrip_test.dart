@@ -78,12 +78,12 @@ void main() {
   });
 
   test('FiorinoEntry and FiorinoConfig', () {
-    final e = FiorinoEntry(id: 'f', amount: 300, date: when, notes: 'ok', safetyPercent: 0.1, maintenancePercent: 0.1, fuelPercent: 0.2);
+    final e = FiorinoEntry(id: 'f', amount: 300, date: when, notes: 'ok', safetyPercent: 0.1, maintenancePercent: 0.1, fuelPercent: 0.2, km: 120, fuelSpent: 80.5);
     for (final map in [e.toMap(), asCloudJson(e.toMap())]) {
       expect(FiorinoEntry.fromMap(map).toMap(), e.toMap());
     }
     expect(e.toSafety + e.toMaintenance + e.toFuel + e.available, closeTo(300, 1e-9));
-    const c = FiorinoConfig(safetyPercent: 0.15, maintenancePercent: 0.05, fuelPercent: 0.25);
+    const c = FiorinoConfig(safetyPercent: 0.15, maintenancePercent: 0.05, fuelPercent: 0.25, kmPerLiter: 11.5, fuelPrice: 5.99);
     expect(FiorinoConfig.fromMap(c.toMap()).toMap(), c.toMap());
     expect(FiorinoConfig.fromMap(const {}).toMap(), const FiorinoConfig().toMap());
   });

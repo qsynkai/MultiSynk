@@ -58,7 +58,7 @@ const _seedVehicles = [
 ];
 
 class DatabaseHelper {
-  static const schemaVersion = 11;
+  static const schemaVersion = 12;
 
   static final DatabaseHelper instance = DatabaseHelper._internal();
   DatabaseHelper._internal()
@@ -248,6 +248,20 @@ class DatabaseHelper {
         await db.execute('ALTER TABLE receivables ADD COLUMN linked_transaction_id TEXT');
       }
     }
+    if (oldVersion < 12) {
+      // Fiorino: km rodados e abastecimento por dia; consumo e preço do litro na config.
+      for (final c in const [
+        ('fiorino_entries', 'km', 'REAL'),
+        ('fiorino_entries', 'fuel_spent', 'REAL'),
+        ('fiorino_config', 'km_per_liter', 'REAL NOT NULL DEFAULT 10.0'),
+        ('fiorino_config', 'fuel_price', 'REAL NOT NULL DEFAULT 6.20'),
+      ]) {
+        final (table, column, type) = c;
+        if (!await _hasColumn(db, table, column)) {
+          await db.execute('ALTER TABLE $table ADD COLUMN $column $type');
+        }
+      }
+    }
   }
 
   Future<bool> _tableExists(DatabaseExecutor db, String table) async {
@@ -379,7 +393,9 @@ class DatabaseHelper {
         notes TEXT,
         safety_percent REAL NOT NULL DEFAULT 0.10,
         maintenance_percent REAL NOT NULL DEFAULT 0.10,
-        fuel_percent REAL NOT NULL DEFAULT 0.20
+        fuel_percent REAL NOT NULL DEFAULT 0.20,
+        km REAL,
+        fuel_spent REAL
       )
     ''');
 
@@ -388,7 +404,9 @@ class DatabaseHelper {
         key TEXT PRIMARY KEY,
         safety_percent REAL NOT NULL DEFAULT 0.10,
         maintenance_percent REAL NOT NULL DEFAULT 0.10,
-        fuel_percent REAL NOT NULL DEFAULT 0.20
+        fuel_percent REAL NOT NULL DEFAULT 0.20,
+        km_per_liter REAL NOT NULL DEFAULT 10.0,
+        fuel_price REAL NOT NULL DEFAULT 6.20
       )
     ''');
 
@@ -888,7 +906,7 @@ class DatabaseHelper {
       for (final remote in rows) {
         final id = remote[pk] as String;
         final remoteUpdated = asInt(remote['updated_at']);
-        final local = await txn.query(table, columns: ['updated_at'], where: '$pk = ?', whereArgs: [id]);
+        final local = await txn.query(table, where: '$pk = ?', whereArgs: [id]);
         final localUpdated = local.isEmpty ? null : asInt(local.first['updated_at']);
         final tomb = await txn.query('sync_deletions',
             columns: ['deleted_at'], where: 'table_name = ? AND row_id = ?', whereArgs: [table, id]);
@@ -909,6 +927,8 @@ class DatabaseHelper {
         if (localUpdated != null && localUpdated >= remoteUpdated) continue; // same or newer local version
 
         final row = <String, dynamic>{
+          // Columns the cloud doesn't have yet (e.g. before a migration) keep their local value.
+          if (local.isNotEmpty) ...local.first,
           for (final e in remote.entries)
             if (columns.contains(e.key) && !localOnlyColumns.contains(e.key)) e.key: e.value,
           'updated_at': remoteUpdated,

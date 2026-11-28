@@ -7,6 +7,7 @@ import '../widgets/period_widgets.dart';
 import '../providers/fiorino_provider.dart';
 import '../models/fiorino_entry.dart';
 import '../logic/money.dart';
+import '../logic/fiorino_fuel.dart';
 
 class FiorinoScreen extends ConsumerStatefulWidget {
   const FiorinoScreen({super.key});
@@ -65,6 +66,7 @@ class _FiorinoScreenState extends ConsumerState<FiorinoScreen> {
     final totalEarned    = isSemana ? state.weekEarned(ws)        : state.monthEarned;
     final days           = displayEntries.length;
     final avg            = days > 0 ? totalEarned / days : 0.0;
+    final fuel           = fuelSummary(displayEntries, state.config);
 
     final pots = [
       _Pot('Caixa de segurança', Icons.shield_rounded, _cSafety, state.config.safetyPercent, cofSafety, state.totalToSafety),
@@ -182,6 +184,20 @@ class _FiorinoScreenState extends ConsumerState<FiorinoScreen> {
               ),
             ),
 
+            // Combustível × km
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.md, AppSpace.gutter, 0),
+                child: _FuelPanel(
+                  summary: fuel,
+                  config: state.config,
+                  isWeek: isSemana,
+                  fmt: fmt,
+                  onConfig: () => _showConfigSheet(context, state.config),
+                ),
+              ),
+            ),
+
             // Histórico
             SliverToBoxAdapter(
               child: Padding(
@@ -200,7 +216,7 @@ class _FiorinoScreenState extends ConsumerState<FiorinoScreen> {
                         child: Column(children: [
                           for (var i = 0; i < displayEntries.length; i++) ...[
                             if (i > 0) const Divider(height: 1),
-                            _EntryHistoryTile(entry: displayEntries[i], fmt: fmt),
+                            _EntryHistoryTile(entry: displayEntries[i], fmt: fmt, state: state),
                           ],
                         ]),
                       ),
@@ -217,6 +233,8 @@ class _FiorinoScreenState extends ConsumerState<FiorinoScreen> {
     double safety = config.safetyPercent;
     double maintenance = config.maintenancePercent;
     double fuel = config.fuelPercent;
+    final kmlCtrl = TextEditingController(text: _num1(config.kmPerLiter));
+    final priceCtrl = TextEditingController(text: config.fuelPrice.toStringAsFixed(2).replaceAll('.', ','));
 
     showModalBottomSheet(
       context: context,
@@ -234,7 +252,7 @@ class _FiorinoScreenState extends ConsumerState<FiorinoScreen> {
               children: [
                 Text('Configurar percentuais', style: AppText.title(size: 17)),
                 const SizedBox(height: 6),
-                const Text('Defina quanto de cada entrada vai para cada cofrinho.', style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+                const Text('Defina quanto de cada entrada vai para cada cofrinho e os dados de combustível.', style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
                 const SizedBox(height: 20),
 
                 _PercentSlider(
@@ -259,6 +277,28 @@ class _FiorinoScreenState extends ConsumerState<FiorinoScreen> {
                   icon: Icons.local_gas_station_rounded,
                   value: fuel,
                   onChanged: (v) => setState(() => fuel = v),
+                ),
+                const SizedBox(height: 18),
+                Text('COMBUSTÍVEL', style: AppText.label()),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: kmlCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: const InputDecoration(labelText: 'Consumo', suffixText: 'km/L'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: priceCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: const InputDecoration(labelText: 'Preço do litro', prefixText: 'R\$ '),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 16),
 
@@ -299,8 +339,16 @@ class _FiorinoScreenState extends ConsumerState<FiorinoScreen> {
                   onPressed: available < 0
                       ? null
                       : () {
+                          final kml = parseMoney(kmlCtrl.text);
+                          final price = parseMoney(priceCtrl.text);
                           ref.read(fiorinoProvider.notifier).updateConfig(
-                            FiorinoConfig(safetyPercent: safety, maintenancePercent: maintenance, fuelPercent: fuel),
+                            config.copyWith(
+                              safetyPercent: safety,
+                              maintenancePercent: maintenance,
+                              fuelPercent: fuel,
+                              kmPerLiter: kml != null && kml > 0 ? kml : null,
+                              fuelPrice: price != null && price > 0 ? price : null,
+                            ),
                           );
                           Navigator.pop(ctx);
                         },
@@ -322,7 +370,6 @@ class _DailyEntryCard extends ConsumerWidget {
 
   const _DailyEntryCard({required this.state, required this.fmt});
 
-  bool _isSameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -356,10 +403,19 @@ class _DailyEntryCard extends ConsumerWidget {
                 MeterSegment('Livre', today.available, _cFree),
               ],
             ),
-            const SizedBox(height: AppSpace.sm),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
+            const SizedBox(height: AppSpace.md),
+            _TodayFuel(entry: today, config: state.config, fmt: fmt,
+                onEdit: () => showFiorinoEntrySheet(context, ref, state, existing: today)),
+            const SizedBox(height: AppSpace.xs),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton.icon(
+                  onPressed: () => showFiorinoEntrySheet(context, ref, state, existing: today),
+                  icon: const Icon(Icons.edit_rounded, size: 16, color: AppColors.textMuted),
+                  label: Text('Editar', style: AppText.body(size: 12.5, color: AppColors.textMuted)),
+                ),
+                TextButton.icon(
                 onPressed: () => showDialog(
                   context: context,
                   builder: (dlg) => AlertDialog(
@@ -380,16 +436,17 @@ class _DailyEntryCard extends ConsumerWidget {
                 icon: const Icon(Icons.delete_outline_rounded, size: 16, color: AppColors.textMuted),
                 label: Text('Remover', style: AppText.body(size: 12.5, color: AppColors.textMuted)),
               ),
+              ],
             ),
           ] else ...[
             Text('Quanto entrou hoje?', style: AppText.title(size: 20)),
             const SizedBox(height: 4),
-            Text('O valor é dividido automaticamente entre os cofrinhos.', style: AppText.body(size: 12.5, color: AppColors.textMuted)),
+            Text('Informe o valor e os km rodados: o app divide nos cofrinhos e calcula o combustível do dia.', style: AppText.body(size: 12.5, color: AppColors.textMuted)),
             const SizedBox(height: AppSpace.md),
             SizedBox(
               width: double.infinity,
               child: ElevatedButton.icon(
-                onPressed: () => _showAddEntry(context, ref),
+                onPressed: () => showFiorinoEntrySheet(context, ref, state),
                 icon: const Icon(Icons.add_rounded),
                 label: const Text('Registrar entrada'),
               ),
@@ -399,163 +456,15 @@ class _DailyEntryCard extends ConsumerWidget {
       ),
     );
   }
-
-  void _showAddEntry(BuildContext context, WidgetRef ref) {
-    final amountCtrl = TextEditingController();
-    final notesCtrl = TextEditingController();
-    DateTime selectedDate = DateTime.now();
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) {
-          final amount = parseMoney(amountCtrl.text) ?? 0;
-          final safety = amount * state.config.safetyPercent;
-          final maintenance = amount * state.config.maintenancePercent;
-          final available = amount * state.config.availablePercent;
-          final isToday = _isSameDay(selectedDate, DateTime.now());
-          final dateLabel = isToday
-              ? 'Hoje, ${DateFormat('dd/MM', 'pt_BR').format(selectedDate)}'
-              : DateFormat("EEE, dd/MM", 'pt_BR').format(selectedDate);
-
-          return Padding(
-            padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text('Entrada — Fiorino', style: AppText.title(size: 17)),
-                    ),
-                    GestureDetector(
-                      onTap: () async {
-                        final picked = await showDatePicker(
-                          context: ctx,
-                          initialDate: selectedDate,
-                          firstDate: DateTime(2024),
-                          lastDate: DateTime.now(),
-                          builder: (c, child) => Theme(
-                            data: ThemeData.dark().copyWith(colorScheme: const ColorScheme.dark(primary: AppColors.success)),
-                            child: child!,
-                          ),
-                        );
-                        if (picked != null) setState(() => selectedDate = picked);
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: isToday ? AppColors.surfaceLight : AppColors.success.withOpacity(0.15),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: isToday ? AppColors.surfaceBorder : AppColors.success.withOpacity(0.5),
-                            width: 0.8,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.calendar_today_rounded, size: 14, color: isToday ? AppColors.textMuted : AppColors.success),
-                            const SizedBox(width: 6),
-                            Text(dateLabel, style: TextStyle(color: isToday ? AppColors.textSecondary : AppColors.success, fontSize: 13, fontWeight: FontWeight.w500)),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: amountCtrl,
-                  style: const TextStyle(color: AppColors.textPrimary, fontSize: 28, fontWeight: FontWeight.w700),
-                  decoration: const InputDecoration(
-                    labelText: 'Quanto entrou?',
-                    prefixText: 'R\$ ',
-                    prefixStyle: TextStyle(color: AppColors.success, fontSize: 22, fontWeight: FontWeight.w600),
-                    hintText: '0,00',
-                  ),
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  autofocus: true,
-                  onChanged: (_) => setState(() {}),
-                ),
-                if (amount > 0) ...[
-                  const SizedBox(height: 16),
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceLight,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Column(
-                      children: [
-                        _SplitRow(
-                          label: 'Caixa de segurança',
-                          percent: state.config.safetyPercent,
-                          value: safety,
-                          color: AppColors.success,
-                          fmt: NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$'),
-                        ),
-                        const SizedBox(height: 8),
-                        _SplitRow(
-                          label: 'Manutenção Fiorino',
-                          percent: state.config.maintenancePercent,
-                          value: maintenance,
-                          color: AppColors.accent,
-                          fmt: NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$'),
-                        ),
-                        const Divider(height: 16),
-                        _SplitRow(
-                          label: 'Disponível para você',
-                          percent: state.config.availablePercent,
-                          value: available,
-                          color: AppColors.primary,
-                          fmt: NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$'),
-                          bold: true,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                TextField(
-                  controller: notesCtrl,
-                  style: const TextStyle(color: AppColors.textPrimary),
-                  decoration: const InputDecoration(labelText: 'Observação (opcional)', hintText: 'ex: Dia cheio, choveu à tarde...'),
-                ),
-                const SizedBox(height: 16),
-                ElevatedButton(
-                  onPressed: amount <= 0 ? null : () {
-                    ref.read(fiorinoProvider.notifier).addEntry(
-                      amount,
-                      notes: notesCtrl.text.isEmpty ? null : notesCtrl.text,
-                      date: selectedDate,
-                    );
-                    Navigator.pop(ctx);
-                  },
-                  style: ElevatedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(52),
-                    backgroundColor: AppColors.success,
-                  ),
-                  child: const Text('Registrar', style: TextStyle(fontSize: 16)),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
 }
 
 class _EntryHistoryTile extends ConsumerWidget {
   final FiorinoEntry entry;
   final NumberFormat fmt;
 
-  const _EntryHistoryTile({required this.entry, required this.fmt});
+  final FiorinoState state;
+
+  const _EntryHistoryTile({required this.entry, required this.fmt, required this.state});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -582,7 +491,9 @@ class _EntryHistoryTile extends ConsumerWidget {
       child: ListRow(
         leading: DateTile(date: entry.date),
         title: dayGroupLabel(entry.date, DateTime.now()),
-        detail: entry.notes ?? 'livre ${fmt.format(entry.available)} · comb. ${fmt.format(entry.toFuel)}',
+        onTap: () => showFiorinoEntrySheet(context, ref, state, existing: entry),
+        detail: _historyDetail(entry, state.config, fmt),
+        detailColor: entry.km == null ? AppColors.warning : null,
         trailing: Text(fmt.format(entry.amount), style: AppText.figure(size: 14)),
       ),
     );
@@ -694,4 +605,442 @@ class _Pot {
         'Caixa de segurança' => 'Segurança',
         _ => label,
       };
+}
+
+// ── Combustível × km ─────────────────────────────────────────────────────────
+
+String _num1(double v) => NumberFormat('#,##0.#', 'pt_BR').format(v);
+String _kmText(double km) => '${NumberFormat('#,##0.#', 'pt_BR').format(km)} km';
+
+String _historyDetail(FiorinoEntry e, FiorinoConfig c, NumberFormat fmt) {
+  final day = fuelDay(e, c);
+  final parts = <String>[
+    if (day != null) '${_kmText(day.km)} · comb. ${fmt.format(day.cost)}' else 'sem km · toque para informar',
+    if (e.fuelSpent != null && e.fuelSpent! > 0) 'abasteceu ${fmt.format(e.fuelSpent)}',
+    if (e.notes != null && e.notes!.isNotEmpty) e.notes!,
+  ];
+  return parts.join(' · ');
+}
+
+/// Stat tiles side by side, without the outer panel (for use inside a Panel).
+class _InlineStats extends StatelessWidget {
+  final List<StatTile> stats;
+  const _InlineStats(this.stats);
+
+  @override
+  Widget build(BuildContext context) {
+    return IntrinsicHeight(
+      child: Row(
+        children: [
+          for (var i = 0; i < stats.length; i++) ...[
+            if (i > 0) const VerticalDivider(width: 20, thickness: 1, color: AppColors.surfaceBorder),
+            Expanded(child: stats[i]),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Combustível do dia dentro do cartão "Hoje".
+class _TodayFuel extends StatelessWidget {
+  final FiorinoEntry entry;
+  final FiorinoConfig config;
+  final NumberFormat fmt;
+  final VoidCallback onEdit;
+
+  const _TodayFuel({required this.entry, required this.config, required this.fmt, required this.onEdit});
+
+  @override
+  Widget build(BuildContext context) {
+    final day = fuelDay(entry, config);
+    if (day == null) {
+      return Material(
+        color: AppColors.warning.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.control),
+          onTap: onEdit,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                const Icon(Icons.speed_rounded, size: 18, color: AppColors.warning),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text('Quantos km rodou hoje? Informe para ver o gasto de combustível do dia.',
+                      style: AppText.body(size: 12.5, color: AppColors.textSecondary)),
+                ),
+                const Icon(Icons.chevron_right_rounded, color: AppColors.warning),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final balance = day.potBalance;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceLight,
+        borderRadius: BorderRadius.circular(AppRadius.control),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _InlineStats([
+            StatTile(label: 'Rodou', value: _kmText(day.km), caption: '${fmt.format(day.earnedPerKm)}/km'),
+            StatTile(
+              label: 'Gasto',
+              value: fmt.format(day.cost),
+              color: _cFuel,
+              caption: '${_num1(day.liters)} L · ${(day.shareOfEarnings * 100).round()}%',
+            ),
+            StatTile(
+              label: 'Sobrou',
+              value: fmt.format(day.netAfterFuel),
+              color: day.netAfterFuel >= 0 ? AppColors.success : AppColors.danger,
+              caption: 'líquido',
+            ),
+          ]),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Icon(balance >= 0 ? Icons.check_circle_rounded : Icons.error_outline_rounded,
+                  size: 15, color: balance >= 0 ? AppColors.success : AppColors.warning),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  balance >= 0
+                      ? 'Cofrinho do dia (${fmt.format(entry.toFuel)}) cobre o combustível · sobra ${fmt.format(balance)}'
+                      : 'Cofrinho do dia (${fmt.format(entry.toFuel)}) não cobre · faltam ${fmt.format(-balance)}',
+                  style: AppText.body(size: 11.5, color: AppColors.textMuted),
+                ),
+              ),
+            ],
+          ),
+          if (entry.fuelSpent != null && entry.fuelSpent! > 0) ...[
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                const Icon(Icons.local_gas_station_rounded, size: 15, color: _cFuel),
+                const SizedBox(width: 6),
+                Text('Abasteceu ${fmt.format(entry.fuelSpent)} hoje',
+                    style: AppText.body(size: 11.5, color: AppColors.textMuted)),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Resumo de km e combustível da semana / do mês.
+class _FuelPanel extends StatelessWidget {
+  final FuelSummary summary;
+  final FiorinoConfig config;
+  final bool isWeek;
+  final NumberFormat fmt;
+  final VoidCallback onConfig;
+
+  const _FuelPanel({
+    required this.summary,
+    required this.config,
+    required this.isWeek,
+    required this.fmt,
+    required this.onConfig,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final s = summary;
+    return Panel(
+      padding: const EdgeInsets.all(AppSpace.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const IconTile(icon: Icons.local_gas_station_rounded, color: _cFuel, size: 34),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(isWeek ? 'COMBUSTÍVEL NA SEMANA' : 'COMBUSTÍVEL NO MÊS', style: AppText.label()),
+                    const SizedBox(height: 2),
+                    Text('${_num1(config.kmPerLiter)} km/L · litro ${fmt.format(config.fuelPrice)}',
+                        style: AppText.body(size: 11.5, color: AppColors.textMuted)),
+                  ],
+                ),
+              ),
+              TextButton(onPressed: onConfig, child: const Text('Ajustar')),
+            ],
+          ),
+          const SizedBox(height: AppSpace.md),
+          if (!s.hasData)
+            Text(
+              s.entriesWithoutKm > 0
+                  ? 'As entradas deste período estão sem km. Toque numa entrada abaixo e informe os km rodados para ver o gasto de combustível.'
+                  : 'Registre a entrada do dia com os km rodados para acompanhar o combustível por dia e no mês.',
+              style: AppText.body(size: 12.5, color: AppColors.textMuted),
+            )
+          else ...[
+            _InlineStats([
+              StatTile(label: 'Rodou', value: _kmText(s.km), caption: '${_num1(s.avgKmPerDay)}/dia'),
+              StatTile(label: 'Gasto', value: fmt.format(s.cost), color: _cFuel, caption: '${fmt.format(s.avgCostPerDay)}/dia'),
+              StatTile(label: 'Por km', value: fmt.format(s.costPerKm), caption: '${_num1(s.liters)} L'),
+            ]),
+            const SizedBox(height: AppSpace.sm),
+            const Divider(height: 1),
+            ListRow(
+              leading: const IconTile(icon: Icons.savings_rounded, color: AppColors.success, size: 32),
+              title: 'Sobrou após combustível',
+              detail: '${fmt.format(s.earnedOnKmDays)} − ${fmt.format(s.cost)}',
+              trailing: Text(fmt.format(s.netAfterFuel),
+                  style: AppText.figure(size: 14, color: s.netAfterFuel >= 0 ? AppColors.success : AppColors.danger)),
+            ),
+            ListRow(
+              leading: IconTile(
+                icon: s.potBalance >= 0 ? Icons.check_rounded : Icons.warning_amber_rounded,
+                color: s.potBalance >= 0 ? AppColors.success : AppColors.warning,
+                size: 32,
+              ),
+              title: 'Cofrinho combustível',
+              detail: s.potBalance >= 0
+                  ? 'separou ${fmt.format(s.fuelPot)} · cobre'
+                  : 'separou ${fmt.format(s.fuelPot)} · suba o %',
+              detailColor: s.potBalance >= 0 ? null : AppColors.warning,
+              trailing: Text('${s.potBalance >= 0 ? '+' : '−'}${fmt.format(s.potBalance.abs())}',
+                  style: AppText.figure(size: 14, color: s.potBalance >= 0 ? AppColors.success : AppColors.warning)),
+            ),
+            if (s.realSpent > 0)
+              ListRow(
+                leading: const IconTile(icon: Icons.receipt_long_rounded, color: AppColors.accent, size: 32),
+                title: 'Abastecido de verdade',
+                detail: s.realKmPerLiter != null ? 'consumo real ≈ ${_num1(s.realKmPerLiter!)} km/L' : null,
+                trailing: Text(fmt.format(s.realSpent), style: AppText.figure(size: 14)),
+              ),
+            if (s.mostExpensiveDay != null && s.days.length > 1)
+              ListRow(
+                leading: DateTile(date: s.mostExpensiveDay!.entry.date, width: 40),
+                title: 'Dia que mais gastou',
+                detail: _kmText(s.mostExpensiveDay!.km),
+                trailing: Text(fmt.format(s.mostExpensiveDay!.cost), style: AppText.figure(size: 14, color: _cFuel)),
+              ),
+            if (s.entriesWithoutKm > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Row(
+                  children: [
+                    const Icon(Icons.info_outline_rounded, size: 14, color: AppColors.warning),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        '${s.entriesWithoutKm} dia${s.entriesWithoutKm == 1 ? '' : 's'} sem km informado — fora da conta',
+                        style: AppText.body(size: 11.5, color: AppColors.warning),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Sheet to register (or edit) a day's entry: amount, km and optional fill-up.
+void showFiorinoEntrySheet(BuildContext context, WidgetRef ref, FiorinoState state, {FiorinoEntry? existing}) {
+  String num(double? v) => v == null ? '' : _num1(v).replaceAll('.', '');
+  String money(double? v) => v == null ? '' : v.toStringAsFixed(2).replaceAll('.', ',');
+  final amountCtrl = TextEditingController(text: money(existing?.amount));
+  final kmCtrl = TextEditingController(text: num(existing?.km));
+  final fuelCtrl = TextEditingController(text: money(existing?.fuelSpent));
+  final notesCtrl = TextEditingController(text: existing?.notes ?? '');
+  DateTime selectedDate = existing?.date ?? DateTime.now();
+  final fmt = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
+  final config = state.config;
+  bool sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
+
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: AppColors.surface,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setState) {
+        final amount = parseMoney(amountCtrl.text) ?? 0;
+        final km = parseMoney(kmCtrl.text);
+        final fuelPercent = existing?.fuelPercent ?? config.fuelPercent;
+        final safetyPercent = existing?.safetyPercent ?? config.safetyPercent;
+        final maintPercent = existing?.maintenancePercent ?? config.maintenancePercent;
+        final freePercent = (1.0 - safetyPercent - maintPercent - fuelPercent).clamp(0.0, 1.0);
+        final fuelCost = km != null && km > 0 && config.kmPerLiter > 0 ? km / config.kmPerLiter * config.fuelPrice : null;
+        final isToday = sameDay(selectedDate, DateTime.now());
+        final dateLabel = isToday
+            ? 'Hoje, ${DateFormat('dd/MM', 'pt_BR').format(selectedDate)}'
+            : DateFormat('EEE, dd/MM', 'pt_BR').format(selectedDate);
+
+        return Padding(
+          padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(existing == null ? 'Entrada do dia — Fiorino' : 'Editar entrada',
+                          style: AppText.title(size: 17)),
+                    ),
+                    Material(
+                      color: isToday ? AppColors.surfaceLight : AppColors.success.withOpacity(0.15),
+                      borderRadius: BorderRadius.circular(10),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () async {
+                          final picked = await showDatePicker(
+                            context: ctx,
+                            initialDate: selectedDate,
+                            firstDate: DateTime(2024),
+                            lastDate: DateTime.now(),
+                          );
+                          if (picked != null) setState(() => selectedDate = picked);
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.calendar_today_rounded, size: 14,
+                                  color: isToday ? AppColors.textMuted : AppColors.success),
+                              const SizedBox(width: 6),
+                              Text(dateLabel,
+                                  style: AppText.body(size: 13, color: isToday ? AppColors.textSecondary : AppColors.success)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: amountCtrl,
+                  style: AppText.money(26, weight: FontWeight.w700),
+                  decoration: const InputDecoration(labelText: 'Quanto entrou?', prefixText: 'R\$ ', hintText: '0,00'),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  autofocus: existing == null,
+                  onChanged: (_) => setState(() {}),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: kmCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: const InputDecoration(
+                          labelText: 'Km rodados',
+                          suffixText: 'km',
+                          prefixIcon: Icon(Icons.speed_rounded, size: 20),
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: fuelCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: const InputDecoration(
+                          labelText: 'Abasteceu (opcional)',
+                          prefixText: 'R\$ ',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (amount > 0 || fuelCost != null) ...[
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(color: AppColors.surfaceLight, borderRadius: BorderRadius.circular(12)),
+                    child: Column(
+                      children: [
+                        if (amount > 0) ...[
+                          _SplitRow(label: 'Caixa de segurança', percent: safetyPercent, value: amount * safetyPercent, color: _cSafety, fmt: fmt),
+                          const SizedBox(height: 8),
+                          _SplitRow(label: 'Manutenção Fiorino', percent: maintPercent, value: amount * maintPercent, color: _cMaint, fmt: fmt),
+                          const SizedBox(height: 8),
+                          _SplitRow(label: 'Cofrinho combustível', percent: fuelPercent, value: amount * fuelPercent, color: _cFuel, fmt: fmt),
+                          const Divider(height: 16),
+                          _SplitRow(label: 'Disponível para você', percent: freePercent, value: amount * freePercent, color: _cFree, fmt: fmt, bold: true),
+                        ],
+                        if (fuelCost != null) ...[
+                          if (amount > 0) const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              const Icon(Icons.local_gas_station_rounded, size: 16, color: _cFuel),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Combustível do dia ≈ ${fmt.format(fuelCost)} (${_num1(km! / config.kmPerLiter)} L)'
+                                  '${amount > 0 ? ' · sobra ${fmt.format(amount - fuelCost)}' : ''}',
+                                  style: AppText.body(size: 12.5, color: AppColors.textSecondary),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                TextField(
+                  controller: notesCtrl,
+                  decoration: const InputDecoration(labelText: 'Observação (opcional)', hintText: 'ex: Dia cheio, choveu à tarde...'),
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton(
+                  onPressed: amount <= 0
+                      ? null
+                      : () {
+                          final fuelSpent = parseMoney(fuelCtrl.text);
+                          final kmValue = km != null && km > 0 ? km : null;
+                          final spentValue = fuelSpent != null && fuelSpent > 0 ? fuelSpent : null;
+                          final notes = notesCtrl.text.trim().isEmpty ? null : notesCtrl.text.trim();
+                          final notifier = ref.read(fiorinoProvider.notifier);
+                          if (existing == null) {
+                            notifier.addEntry(amount, notes: notes, date: selectedDate, km: kmValue, fuelSpent: spentValue);
+                          } else {
+                            notifier.updateEntry(existing.copyWith(
+                              amount: amount,
+                              date: selectedDate,
+                              notes: notes,
+                              clearNotes: notes == null,
+                              km: kmValue,
+                              clearKm: kmValue == null,
+                              fuelSpent: spentValue,
+                              clearFuelSpent: spentValue == null,
+                            ));
+                          }
+                          Navigator.pop(ctx);
+                        },
+                  style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                  child: Text(existing == null ? 'Registrar' : 'Salvar', style: const TextStyle(fontSize: 16)),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    ),
+  );
 }
