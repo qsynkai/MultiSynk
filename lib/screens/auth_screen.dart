@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show TextInput;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 import '../services/supabase_service.dart';
@@ -77,6 +78,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         });
         return;
       }
+      TextInput.finishAutofillContext();
       SyncService.syncAll();
       if (mounted) {
         Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const HouseholdScreen()));
@@ -104,7 +106,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       appBar: AppBar(title: Text(_isLogin ? 'Entrar na nuvem' : 'Criar conta')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
-        child: Column(
+        child: AutofillGroup(child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const SizedBox(height: 24),
@@ -118,12 +120,15 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             TextField(
               controller: _emailCtrl,
               keyboardType: TextInputType.emailAddress,
+              autofillHints: const [AutofillHints.email, AutofillHints.username],
+              autocorrect: false,
               decoration: const InputDecoration(labelText: 'E-mail'),
             ),
             const SizedBox(height: 16),
             TextField(
               controller: _passCtrl,
               obscureText: true,
+              autofillHints: [_isLogin ? AutofillHints.password : AutofillHints.newPassword],
               decoration: const InputDecoration(labelText: 'Senha'),
               onSubmitted: (_) => _submit(),
             ),
@@ -143,12 +148,17 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   : Text(_isLogin ? 'Entrar' : 'Criar conta'),
             ),
             const SizedBox(height: 12),
+            if (Navigator.of(context).canPop())
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Agora não, usar só neste celular'),
+              ),
             TextButton(
               onPressed: () => setState(() { _isLogin = !_isLogin; _error = null; _info = null; }),
               child: Text(_isLogin ? 'Não tenho conta' : 'Já tenho conta'),
             ),
           ],
-        ),
+        )),
       ),
     );
   }

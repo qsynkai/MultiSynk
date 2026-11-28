@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -6,18 +5,13 @@ import '../services/supabase_service.dart';
 import '../services/sync_service.dart';
 import '../theme/app_theme.dart';
 import '../app.dart';
+import 'auth_screen.dart';
 
-class _UserEntry {
-  final String pin;
-  final String email;
-  final String supaPass;
-  const _UserEntry(this.pin, this.email, this.supaPass);
-}
-
-const _users = <String, _UserEntry>{
-  'igor': _UserEntry('0000', 'igor@multisynk.app', 'Multi2026!'),
-  'regina': _UserEntry('0000', 'esposa@multisynk.app', 'Multi2026!'),
-};
+/// Local profiles. The PIN is only a device lock: it never unlocks the cloud.
+/// Cloud access needs the real e-mail + password, typed once in [AuthScreen];
+/// Supabase keeps that session on the device afterwards.
+const _localPin = '0000';
+const _users = <String>['igor', 'regina'];
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -59,8 +53,7 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(() => _error = 'Preencha usuário e senha.');
       return;
     }
-    final entry = _users[user];
-    if (entry == null || entry.pin != pin) {
+    if (!_users.contains(user) || pin != _localPin) {
       setState(() => _error = 'Usuário ou senha incorretos.');
       return;
     }
@@ -69,20 +62,14 @@ class _LoginScreenState extends State<LoginScreen> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('logged_user', user);
 
-    if (SupabaseService.isAvailable) {
-      try {
-        await SupabaseService.signInWithEmail(entry.email, entry.supaPass);
-        SyncService.syncAll();
-      } catch (e) {
-        debugPrint('[Login] Supabase sign-in failed: $e');
-      }
-    }
+    if (SupabaseService.isSignedIn) SyncService.syncAll();
 
-    if (mounted) {
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const MultiSynkApp()),
-        (_) => false,
-      );
+    if (!mounted) return;
+    final nav = Navigator.of(context);
+    nav.pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const MultiSynkApp()), (_) => false);
+    // First time on this device (or after sair): ask for the real cloud login once.
+    if (SupabaseService.isAvailable && !SupabaseService.isSignedIn) {
+      nav.push(MaterialPageRoute(builder: (_) => const AuthScreen()));
     }
   }
 
@@ -119,21 +106,21 @@ class _LoginScreenState extends State<LoginScreen> {
                   // Quick pick: one tap fills the user, then only the PIN is typed.
                   Row(
                     children: [
-                      for (final entry in _users.entries) ...[
-                        if (entry.key != _users.keys.first) const SizedBox(width: AppSpace.md),
+                      for (final name in _users) ...[
+                        if (name != _users.first) const SizedBox(width: AppSpace.md),
                         Expanded(
                           child: Material(
-                            color: selected == entry.key ? AppColors.primary.withOpacity(0.14) : AppColors.surface,
+                            color: selected == name ? AppColors.primary.withOpacity(0.14) : AppColors.surface,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(AppRadius.panel),
                               side: BorderSide(
-                                color: selected == entry.key ? AppColors.primary.withOpacity(0.6) : AppColors.surfaceBorder,
+                                color: selected == name ? AppColors.primary.withOpacity(0.6) : AppColors.surfaceBorder,
                               ),
                             ),
                             child: InkWell(
                               borderRadius: BorderRadius.circular(AppRadius.panel),
                               onTap: () => setState(() {
-                                _userCtrl.text = entry.key;
+                                _userCtrl.text = name;
                                 _error = null;
                               }),
                               child: Padding(
@@ -143,11 +130,11 @@ class _LoginScreenState extends State<LoginScreen> {
                                     CircleAvatar(
                                       radius: 22,
                                       backgroundColor: AppColors.surfaceLight,
-                                      child: Text(entry.key[0].toUpperCase(),
+                                      child: Text(name[0].toUpperCase(),
                                           style: AppText.money(18, color: AppColors.primaryLight)),
                                     ),
                                     const SizedBox(height: 8),
-                                    Text(entry.key[0].toUpperCase() + entry.key.substring(1),
+                                    Text(name[0].toUpperCase() + name.substring(1),
                                         style: AppText.body(size: 14, color: AppColors.textPrimary, weight: FontWeight.w700)),
                                   ],
                                 ),
