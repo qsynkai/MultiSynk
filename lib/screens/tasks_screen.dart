@@ -9,6 +9,9 @@ import '../providers/shopping_provider.dart';
 import '../models/task.dart';
 import '../models/shopping_item.dart';
 import '../logic/money.dart';
+import '../models/week_item.dart';
+import '../providers/week_provider.dart';
+import 'week_planner.dart';
 
 class TasksScreen extends ConsumerStatefulWidget {
   const TasksScreen({super.key});
@@ -23,8 +26,17 @@ class _TasksScreenState extends ConsumerState<TasksScreen> with SingleTickerProv
   @override
   void initState() {
     super.initState();
-    _tab = TabController(length: 2, vsync: this);
+    _tab = TabController(length: 3, vsync: this);
     _tab.addListener(() => setState(() {}));
+    // The week widget asks to add something on a given day.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _consumeAddRequest(ref.read(weekAddRequestProvider)));
+  }
+
+  void _consumeAddRequest(DateTime? day) {
+    if (day == null || !mounted) return;
+    ref.read(weekAddRequestProvider.notifier).state = null;
+    _tab.animateTo(0);
+    showWeekItemSheet(context, ref, date: day);
   }
 
   @override
@@ -35,9 +47,13 @@ class _TasksScreenState extends ConsumerState<TasksScreen> with SingleTickerProv
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<DateTime?>(weekAddRequestProvider, (_, day) => _consumeAddRequest(day));
     final taskState = ref.watch(taskProvider);
     final shopState = ref.watch(shoppingProvider);
-    final isTasksTab = _tab.index == 0;
+    final weekState = ref.watch(weekProvider);
+    final isWeekTab = _tab.index == 0;
+    final isTasksTab = _tab.index == 1;
+    final weekOpen = weekState.week(weekStart(DateTime.now())).where((i) => !i.done).length;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -45,10 +61,12 @@ class _TasksScreenState extends ConsumerState<TasksScreen> with SingleTickerProv
         child: Column(
           children: [
             ScreenHeader(
-              title: isTasksTab ? 'Tarefas' : 'Compras',
-              subtitle: isTasksTab
-                  ? '${taskState.pendingTasks.length} pendente${taskState.pendingTasks.length == 1 ? '' : 's'} · ordem da IA'
-                  : '${shopState.pendingItems.length} ite${shopState.pendingItems.length == 1 ? 'm' : 'ns'} na lista',
+              title: isWeekTab ? 'Semana' : (isTasksTab ? 'Tarefas' : 'Compras'),
+              subtitle: isWeekTab
+                  ? 'Compromissos, tarefas e compras de cada dia'
+                  : isTasksTab
+                      ? '${taskState.pendingTasks.length} pendente${taskState.pendingTasks.length == 1 ? '' : 's'} · ordem da IA'
+                      : '${shopState.pendingItems.length} ite${shopState.pendingItems.length == 1 ? 'm' : 'ns'} na lista',
               action: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -64,15 +82,18 @@ class _TasksScreenState extends ConsumerState<TasksScreen> with SingleTickerProv
                     ),
                   const SizedBox(width: AppSpace.sm),
                   PillButton(
-                    label: 'Novo',
+                    label: isWeekTab ? 'Anotar' : 'Novo',
                     icon: Icons.add_rounded,
-                    onTap: () => isTasksTab ? _showAddTask(context) : _showAddItem(context),
+                    onTap: () => isWeekTab
+                        ? showWeekItemSheet(context, ref)
+                        : (isTasksTab ? _showAddTask(context) : _showAddItem(context)),
                   ),
                 ],
               ),
             ),
             const SizedBox(height: AppSpace.lg),
             SegmentedTabs(controller: _tab, labels: [
+              'Semana${weekOpen > 0 ? ' · $weekOpen' : ''}',
               'Tarefas${taskState.pendingTasks.isNotEmpty ? ' · ${taskState.pendingTasks.length}' : ''}',
               'Compras${shopState.pendingItems.isNotEmpty ? ' · ${shopState.pendingItems.length}' : ''}',
             ]),
@@ -81,6 +102,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> with SingleTickerProv
               child: TabBarView(
                 controller: _tab,
                 children: [
+                  const WeekTab(),
                   _TasksTab(state: taskState, onAdd: () => _showAddTask(context)),
                   _ShoppingTab(state: shopState),
                 ],

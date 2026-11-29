@@ -8,6 +8,7 @@ import '../providers/fiorino_provider.dart';
 import '../models/fiorino_entry.dart';
 import '../logic/money.dart';
 import '../logic/fiorino_fuel.dart';
+import '../widgets/savings_nudge.dart';
 
 class FiorinoScreen extends ConsumerStatefulWidget {
   const FiorinoScreen({super.key});
@@ -1150,6 +1151,7 @@ void showFiorinoEntrySheet(BuildContext context, WidgetRef ref, FiorinoState sta
                           final notes = notesCtrl.text.trim().isEmpty ? null : notesCtrl.text.trim();
                           final notifier = ref.read(fiorinoProvider.notifier);
                           if (existing == null) {
+                            showSavingsNudge(context, ref);
                             notifier.addEntry(amount,
                                 notes: notes,
                                 date: selectedDate,

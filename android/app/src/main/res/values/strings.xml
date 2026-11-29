@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_description">Quanto posso gastar, saldo do mês, contas e faturas com vencimento, Fiorino e prioridades</string>
+    <string name="week_widget_description">Planejamento da semana: tarefas, compromissos e compras de segunda a domingo</string>
 </resources>

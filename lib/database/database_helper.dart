@@ -9,6 +9,7 @@ import '../models/task.dart';
 import '../models/receivable.dart';
 import '../models/fiorino_entry.dart';
 import '../models/store.dart';
+import '../models/week_item.dart';
 import '../models/studio_entry.dart';
 import '../models/studio_config.dart';
 import '../models/fixed_expense.dart';
@@ -43,6 +44,8 @@ const syncTables = <SyncTableSpec>[
   SyncTableSpec('store_sales'),
   SyncTableSpec('store_config', 'key'),
   SyncTableSpec('household_settings', 'key'),
+  SyncTableSpec('week_items'),
+  SyncTableSpec('savings_transfers'),
 ];
 
 SyncTableSpec syncSpecFor(String table) => syncTables.firstWhere((s) => s.name == table);
@@ -63,7 +66,7 @@ const _seedVehicles = [
 ];
 
 class DatabaseHelper {
-  static const schemaVersion = 15;
+  static const schemaVersion = 16;
 
   static final DatabaseHelper instance = DatabaseHelper._internal();
   DatabaseHelper._internal()
@@ -291,6 +294,38 @@ class DatabaseHelper {
     if (oldVersion < 15) {
       await _createSettingsTable(db);
     }
+    if (oldVersion < 16) {
+      await _createWeekTables(db);
+    }
+  }
+
+  /// Weekly planner items and transfers to the savings box (sync columns included).
+  Future<void> _createWeekTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS week_items(
+        id TEXT PRIMARY KEY,
+        date TEXT NOT NULL,
+        title TEXT NOT NULL,
+        kind TEXT NOT NULL DEFAULT 'tarefa',
+        time TEXT,
+        notes TEXT,
+        done INTEGER NOT NULL DEFAULT 0,
+        created_by TEXT,
+        created_at TEXT NOT NULL,
+        updated_at INTEGER NOT NULL DEFAULT 0,
+        dirty INTEGER NOT NULL DEFAULT 1
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS savings_transfers(
+        id TEXT PRIMARY KEY,
+        date TEXT NOT NULL,
+        amount REAL NOT NULL,
+        note TEXT,
+        updated_at INTEGER NOT NULL DEFAULT 0,
+        dirty INTEGER NOT NULL DEFAULT 1
+      )
+    ''');
   }
 
   /// Household-wide settings shared by both phones (e.g. how much of the leftover to save).
@@ -601,6 +636,7 @@ class DatabaseHelper {
 
     await _createStoreTables(db);
     await _createSettingsTable(db);
+    await _createWeekTables(db);
     await _addSyncSchema(db, stampExisting: false);
 
     // Seed rows keep updated_at = 0 so any real edit (local or from the household) wins.
@@ -770,6 +806,27 @@ class DatabaseHelper {
 
   Future<void> saveReservePercent(double v) =>
       _put('household_settings', {'key': 'household', 'reserve_percent': v}, pk: 'key');
+
+  // ── Semana e caixinha ───────────────────────────────────────────────────────
+  Future<List<WeekItem>> getWeekItems() async {
+    final db = await database;
+    final rows = await db.query('week_items', orderBy: 'date ASC, time ASC');
+    return rows.map(WeekItem.fromMap).toList();
+  }
+
+  Future<void> saveWeekItem(WeekItem item) => _put('week_items', item.toMap());
+
+  Future<void> deleteWeekItem(String id) => _remove('week_items', [id]);
+
+  Future<List<SavingsTransfer>> getSavingsTransfers() async {
+    final db = await database;
+    final rows = await db.query('savings_transfers', orderBy: 'date DESC');
+    return rows.map(SavingsTransfer.fromMap).toList();
+  }
+
+  Future<void> saveSavingsTransfer(SavingsTransfer t) => _put('savings_transfers', t.toMap());
+
+  Future<void> deleteSavingsTransfer(String id) => _remove('savings_transfers', [id]);
 
   // ── Loja ────────────────────────────────────────────────────────────────────
   Future<List<StoreProduct>> getStoreProducts() async {

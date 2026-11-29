@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 import '../theme/app_theme.dart';
+import '../widgets/savings_nudge.dart';
 import '../logic/budget.dart';
 import '../widgets/ui.dart';
 import '../providers/finance_provider.dart';
@@ -199,6 +200,8 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> with SingleTicker
                         ),
                     ]);
                     Navigator.pop(ctx);
+                    // Money came in: say how much goes to the savings box now.
+                    if (!isExpense) showSavingsNudge(context, ref);
                   },
                   style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
                   child: Text(paymentMethod == PaymentMethod.credit && installments > 1 ? 'Salvar ($installments parcelas)' : 'Salvar'),

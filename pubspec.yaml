@@ -27,6 +27,10 @@ dependencies:
   # Widget Android (tela inicial)
   home_widget: ^0.6.0
 
+  # Lembretes de compromissos (notificações agendadas)
+  flutter_local_notifications: ^17.2.4
+  timezone: ^0.9.4
+
   # Variáveis de ambiente (.env)
   flutter_dotenv: ^5.2.1
 

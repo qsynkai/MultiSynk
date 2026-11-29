@@ -12,6 +12,8 @@ import 'providers/shopping_provider.dart';
 import 'providers/studio_provider.dart';
 import 'providers/store_provider.dart';
 import 'providers/settings_provider.dart';
+import 'providers/week_provider.dart';
+import 'providers/savings_provider.dart';
 import 'providers/task_provider.dart';
 import 'providers/vehicle_provider.dart';
 import 'services/sync_service.dart';
@@ -85,6 +87,8 @@ class _MultiSynkAppState extends ConsumerState<MultiSynkApp> with WidgetsBinding
     ref.read(shoppingProvider.notifier).load();
     ref.read(storeProvider.notifier).load();
     ref.read(reservePercentProvider.notifier).load();
+    ref.read(weekProvider.notifier).load();
+    ref.read(savingsProvider.notifier).load();
   }
 
   // multisynk://tab/<index> switches tab; multisynk://fiorino opens the Fiorino entry screen.
@@ -96,6 +100,13 @@ class _MultiSynkAppState extends ConsumerState<MultiSynkApp> with WidgetsBinding
         Navigator.of(context).popUntil((r) => r.isFirst);
         setState(() => _currentIndex = index);
       }
+    } else if (uri.host == 'week') {
+      // multisynk://week/add/2026-12-01 → Tarefas › Semana, add sheet on that day.
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      setState(() => _currentIndex = 5);
+      final segs = uri.pathSegments;
+      final day = segs.length >= 2 ? DateTime.tryParse(segs[1]) : null;
+      ref.read(weekAddRequestProvider.notifier).state = day ?? DateTime.now();
     } else if (uri.host == 'fiorino') {
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FiorinoScreen()));
     }

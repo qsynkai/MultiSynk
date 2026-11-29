@@ -18,6 +18,7 @@ import '../providers/payment_card_provider.dart';
 import '../widgets/payment_method_selector.dart';
 import '../providers/store_provider.dart';
 import 'store_screen.dart';
+import '../widgets/savings_nudge.dart';
 
 const _studioRose = Color(0xFFE38BB0);
 
@@ -714,6 +715,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> with SingleTickerPr
                         }
                       }
                       Navigator.pop(ctx);
+                      if (isRevenue) showSavingsNudge(context, ref);
                     },
                     style: ElevatedButton.styleFrom(
                       minimumSize: const Size.fromHeight(52),

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:home_widget/home_widget.dart';
 import 'package:intl/intl.dart';
 import '../logic/upcoming.dart';
+import '../models/week_item.dart';
 
 /// Pushes the home-screen numbers to the Android widget.
 ///
@@ -82,6 +83,30 @@ class WidgetService {
       }
       await HomeWidget.saveWidgetData<String>('updated_at', DateFormat('dd/MM HH:mm').format(now));
       await HomeWidget.updateWidget(androidName: 'BudgetWidget');
+    } catch (_) {}
+  }
+
+  static String? _lastWeekSignature;
+
+  /// Pushes the weekly planner to the "Semana" widget: items keyed by day (yyyy-MM-dd)
+  /// from this Monday to four weeks ahead. The widget picks the current week itself, so it
+  /// rolls over to the next week on Monday even if the app was not opened.
+  static Future<void> updateWeek(List<WeekItem> items) async {
+    if (kIsWeb) return;
+    final monday = weekStart(DateTime.now());
+    final end = monday.add(const Duration(days: 35));
+    final byDay = <String, List<Map<String, Object?>>>{};
+    final sorted = [...items]..sort((a, b) => (a.time ?? '99:99').compareTo(b.time ?? '99:99'));
+    for (final i in sorted) {
+      if (i.date.isBefore(monday) || !i.date.isBefore(end)) continue;
+      byDay.putIfAbsent(dayKey(i.date), () => []).add({'t': i.title, 'h': i.time, 'k': i.kind.name, 'd': i.done});
+    }
+    final json = jsonEncode(byDay);
+    if (json == _lastWeekSignature) return;
+    _lastWeekSignature = json;
+    try {
+      await HomeWidget.saveWidgetData<String>('week_json', json);
+      await HomeWidget.updateWidget(androidName: 'WeekWidget');
     } catch (_) {}
   }
 }

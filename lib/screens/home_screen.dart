@@ -24,6 +24,10 @@ import '../logic/money.dart';
 import '../logic/card_bills.dart';
 import '../logic/upcoming.dart';
 import '../logic/store_finance.dart';
+import '../logic/launch_days.dart';
+import '../models/week_item.dart' show dayOnly, weekStart;
+import '../providers/savings_provider.dart';
+import '../widgets/savings_nudge.dart';
 import 'auth_screen.dart';
 import 'household_screen.dart';
 import 'login_screen.dart';
@@ -350,6 +354,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
             ),
 
+            // ── Lançamentos da semana (estilo check-in) + caixinha ──
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.lg, AppSpace.gutter, 0),
+                child: _LaunchWeek(
+                  days: launchDays(
+                    transactions: finance.transactions,
+                    fiorino: fiorino.entries,
+                    studio: [...studio.entries, ...studio.storeExpenses],
+                    sales: store.sales,
+                  ),
+                  now: now,
+                  fmt: fmt,
+                  onCaixinha: () => showSavingsNudge(context, ref, afterLaunch: false),
+                ),
+              ),
+            ),
+
             // ── Hero: what can be spent this week, and where the month's money goes ──
             SliverToBoxAdapter(
               child: Padding(
@@ -517,6 +539,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       _ReserveLine('Sobra', fmt.format(leftover), bold: true),
                       _ReserveLine('Guardar ${(pct * 100).round()}%', fmt.format(save), color: AppColors.success, bold: true),
                       _ReserveLine('Para gastar no mês (${(100 - pct * 100).round()}%)', fmt.format(free), color: AppColors.primaryLight),
+                      _ReserveLine('Já na caixinha', fmt.format(ref.watch(savingsDueProvider).transferred)),
                     ],
                   ),
                 ),
@@ -1244,6 +1267,113 @@ class _ReserveLine extends StatelessWidget {
         ),
         Text(value, style: AppText.figure(size: bold ? 14.5 : 13.5, color: color ?? AppColors.textPrimary)),
       ]),
+    );
+  }
+}
+
+
+/// Week check-in, TotalPass style: which days had a launch, today's status and the
+/// savings box ("caixinha") of the month.
+class _LaunchWeek extends ConsumerWidget {
+  final Set<DateTime> days;
+  final DateTime now;
+  final NumberFormat fmt;
+  final VoidCallback onCaixinha;
+  const _LaunchWeek({required this.days, required this.now, required this.fmt, required this.onCaixinha});
+
+  static const _letters = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'];
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final today = dayOnly(now);
+    final monday = weekStart(now);
+    final doneToday = days.contains(today);
+    final weekCount = [for (var i = 0; i < 7; i++) monday.add(Duration(days: i))].where(days.contains).length;
+    final streak = launchStreak(days, now);
+    final s = ref.watch(savingsDueProvider);
+
+    return Panel(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+      borderColor: doneToday ? null : AppColors.warning.withOpacity(0.35),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Expanded(child: Text('LANÇAMENTOS DA SEMANA', style: AppText.label())),
+            if (streak >= 2) ...[
+              const Icon(Icons.local_fire_department_rounded, size: 15, color: AppColors.warning),
+              const SizedBox(width: 3),
+              Text('$streak dias seguidos', style: AppText.body(size: 11.5, color: AppColors.warning, weight: FontWeight.w700)),
+            ] else
+              Text('$weekCount de 7', style: AppText.body(size: 11.5, color: AppColors.textMuted)),
+          ]),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              for (var i = 0; i < 7; i++)
+                Builder(builder: (_) {
+                  final d = monday.add(Duration(days: i));
+                  final hit = days.contains(d);
+                  final isToday = d == today;
+                  final future = d.isAfter(today);
+                  final color = hit ? AppColors.success : (isToday ? AppColors.warning : AppColors.textMuted);
+                  return Column(children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: hit ? AppColors.success.withOpacity(0.18) : Colors.transparent,
+                        border: Border.all(
+                          color: future ? AppColors.surfaceBorder : color.withOpacity(hit ? 0.9 : 0.6),
+                          width: isToday ? 2 : 1.2,
+                        ),
+                      ),
+                      child: hit
+                          ? const Icon(Icons.check_rounded, size: 18, color: AppColors.success)
+                          : Center(child: Text('${d.day}', style: AppText.body(size: 12, color: future ? AppColors.textMuted : color))),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(_letters[i], style: AppText.body(size: 10.5, color: isToday ? AppColors.textPrimary : AppColors.textMuted, weight: FontWeight.w700)),
+                  ]);
+                }),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(children: [
+            Icon(doneToday ? Icons.check_circle_rounded : Icons.edit_note_rounded, size: 16,
+                color: doneToday ? AppColors.success : AppColors.warning),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                doneToday ? 'Lançado hoje. Bom trabalho!' : 'Hoje ainda sem lançamento: anote o que entrou e saiu.',
+                style: AppText.body(size: 12.5, color: doneToday ? AppColors.textSecondary : AppColors.warning),
+              ),
+            ),
+          ]),
+          if (s.target > 0) ...[
+            const Divider(height: 18),
+            InkWell(
+              onTap: onCaixinha,
+              borderRadius: BorderRadius.circular(AppRadius.control),
+              child: Row(children: [
+                const Icon(Icons.savings_rounded, size: 16, color: AppColors.success),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    s.due > 0
+                        ? 'Caixinha: transfira ${fmt.format(s.due)} (${fmt.format(s.transferred)} de ${fmt.format(s.target)})'
+                        : 'Caixinha em dia: ${fmt.format(s.transferred)} guardados no mês',
+                    style: AppText.body(size: 12.5, color: s.due > 0 ? AppColors.textPrimary : AppColors.success),
+                  ),
+                ),
+                if (s.due > 0) Text('Transferir', style: AppText.body(size: 12.5, color: AppColors.primaryLight, weight: FontWeight.w700)),
+              ]),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

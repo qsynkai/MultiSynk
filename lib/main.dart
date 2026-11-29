@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:home_widget/home_widget.dart';
+import 'services/notification_service.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'theme/app_theme.dart';
 import 'app.dart';
@@ -46,6 +47,7 @@ Future<void> _start() async {
     DatabaseHelper.instance.onLocalChange = SyncService.scheduleSync;
   });
   await step('widget', () async => HomeWidget.setAppGroupId('group.com.focusbudget.app'));
+  await step('lembretes', () => NotificationService.init());
 
   try {
     SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
