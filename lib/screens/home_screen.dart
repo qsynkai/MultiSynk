@@ -252,6 +252,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             pendingFixed: pendingFixed,
             available: budget.spendable,
             reserve: budget.reserve,
+            cashOnHand: budget.monthIncome - budget.spentToDate - ref.read(savingsDueProvider).transferred,
             // Meter positions in % of the month's income (-1 hides the bar when there is no income).
             meterUsed: budget.monthIncome > 0
                 ? (((budget.monthExpenses + budget.pendingFixed) / budget.monthIncome) * 100).round().clamp(0, 100)
@@ -383,6 +384,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   now: now,
                   fmt: fmt,
                   yearSaved: yearSaved,
+                  // Em caixa: o que entrou − o que já saiu até hoje − o que foi para a caixinha.
+                  cashOnHand: budget.monthIncome - budget.spentToDate - ref.watch(savingsDueProvider).transferred,
                   onChangeReserve: () => _showReserveDialog(reservePercent, budget, closed, yearSaved),
                 ),
               ),
@@ -787,6 +790,7 @@ class _SpendHero extends StatelessWidget {
   final DateTime now;
   final NumberFormat fmt;
   final double yearSaved;
+  final double cashOnHand;
   final VoidCallback onChangeReserve;
 
   const _SpendHero({
@@ -796,6 +800,7 @@ class _SpendHero extends StatelessWidget {
     required this.now,
     required this.fmt,
     required this.yearSaved,
+    required this.cashOnHand,
     required this.onChangeReserve,
   });
 
@@ -871,6 +876,15 @@ class _SpendHero extends StatelessWidget {
               style: AppText.money(40, color: over ? AppColors.danger : AppColors.textPrimary, weight: FontWeight.w700),
             ),
           ),
+          const SizedBox(height: 2),
+          Row(children: [
+            Icon(Icons.account_balance_wallet_outlined, size: 14,
+                color: cashOnHand < 0 ? AppColors.danger : AppColors.textSecondary),
+            const SizedBox(width: 5),
+            Text('Em caixa: ', style: AppText.body(size: 12.5, color: AppColors.textMuted)),
+            Text(fmt.format(cashOnHand),
+                style: AppText.figure(size: 13, color: cashOnHand < 0 ? AppColors.danger : AppColors.textPrimary)),
+          ]),
           const SizedBox(height: AppSpace.xs),
           Text(
             budget.spendable > 0

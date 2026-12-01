@@ -28,6 +28,9 @@ class BudgetSnapshot {
   final double weekSpent;
   final int weeksLeft;
 
+  /// Expenses of the month already dated up to today (paid fixed bills included).
+  final double spentToDate;
+
   /// All fixed bills of the month (paid or still to pay).
   final double fixedTotal;
 
@@ -42,6 +45,7 @@ class BudgetSnapshot {
     required this.pendingFixed,
     required this.weekSpent,
     required this.weeksLeft,
+    this.spentToDate = 0,
     this.fixedTotal = 0,
     this.reserve = 0,
   });
@@ -99,6 +103,7 @@ BudgetSnapshot computeBudget({
   double monthIncome = fiorinoMonthAvailable + studioMonthProlabore;
   double monthExpenses = 0;
   double weekSpent = 0;
+  double spentToDate = 0;
 
   final transactionIds = <String>{};
   for (final t in transactions) {
@@ -106,12 +111,14 @@ BudgetSnapshot computeBudget({
     if (!_inMonth(t.date, now)) continue;
     if (isCardRefund(t)) {
       monthExpenses -= t.amount;
+      if (t.date.isBefore(endOfToday)) spentToDate -= t.amount;
       if (!t.date.isBefore(spendFrom) && t.date.isBefore(endOfToday)) weekSpent -= t.amount;
     } else if (t.type == TransactionType.income) {
       monthIncome += t.amount;
     } else if (isHouseholdExpense(t)) {
       // Future-dated expenses in this month (e.g. installments) are already committed money.
       monthExpenses += t.amount;
+      if (t.date.isBefore(endOfToday)) spentToDate += t.amount;
       if (!t.date.isBefore(spendFrom) && t.date.isBefore(endOfToday)) weekSpent += t.amount;
     }
   }
@@ -136,6 +143,7 @@ BudgetSnapshot computeBudget({
     if (transactionIds.contains(fixedExpenseTransactionId(fe.id, now))) continue;
     if (paidFixedExpenseIds.contains(fe.id)) {
       monthExpenses += fe.amount;
+      spentToDate += fe.amount;
     } else {
       pendingFixed += fe.amount;
     }
@@ -148,6 +156,7 @@ BudgetSnapshot computeBudget({
     pendingFixed: roundCents(pendingFixed),
     weekSpent: roundCents(weekSpent),
     weeksLeft: weeksLeftInMonth(now),
+    spentToDate: roundCents(spentToDate),
     fixedTotal: roundCents(fixedTotal),
     reserve: roundCents(monthIncome > fixedTotal ? (monthIncome - fixedTotal) * reservePercent.clamp(0.0, 0.9) : 0),
   );

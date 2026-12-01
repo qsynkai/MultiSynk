@@ -70,6 +70,11 @@ class BudgetWidget : AppWidgetProvider() {
                 if (str("budget_negative") == "1") R.drawable.widget_hero_bg_negative else R.drawable.widget_hero_bg
             )
             views.setTextViewText(R.id.widget_until, str("week_until"))
+            // Small "em caixa" line under the big number (shown even when the week is negative).
+            val cash = str("cash")
+            views.setTextViewText(R.id.widget_cash, cash)
+            views.setTextColor(R.id.widget_cash, android.graphics.Color.parseColor(if (str("cash_negative") == "1") "#FFF0716A" else "#FF9BA8AE"))
+            views.setViewVisibility(R.id.widget_cash, if (cash.isEmpty()) View.GONE else View.VISIBLE)
             // Month meter: progress = spent + fixed to pay, secondary = + reserve, rest = free.
             val used = str("meter_used").toIntOrNull() ?: -1
             val reserveEnd = str("meter_reserve").toIntOrNull() ?: -1

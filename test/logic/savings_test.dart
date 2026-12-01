@@ -38,4 +38,24 @@ void main() {
     expect(await h.getReservePercent(), 0.4);
     await h.close();
   });
+
+  test('em caixa: entrou − o que já saiu até hoje (parcela futura e fixa a pagar não contam)', () {
+    final b = computeBudget(
+      now: DateTime(2026, 12, 10, 12),
+      transactions: [
+        tx('sal', 3000, DateTime(2026, 12, 5), type: TransactionType.income),
+        tx('mercado', 400, DateTime(2026, 12, 8)),
+        tx('parcela', 200, DateTime(2026, 12, 20)), // ainda não saiu
+      ],
+      receivables: const [],
+      personalFixed: const [
+        FixedExpense(id: 'rent', description: 'Aluguel', amount: 1000, scope: 'personal'),
+        FixedExpense(id: 'luz', description: 'Luz', amount: 150, scope: 'personal'),
+      ],
+      paidFixedExpenseIds: const {'rent'},
+    );
+    expect(b.spentToDate, 1400); // mercado + aluguel pago
+    expect(b.monthIncome - b.spentToDate, 1600);
+    expect(b.monthExpenses, 1600, reason: 'gasto do mês inclui a parcela futura');
+  });
 }
