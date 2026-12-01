@@ -9,6 +9,9 @@ import '../models/fiorino_entry.dart';
 import '../logic/money.dart';
 import '../logic/fiorino_fuel.dart';
 import '../widgets/savings_nudge.dart';
+import '../models/fixed_expense.dart';
+import '../providers/fixed_expense_provider.dart';
+import 'finance_screen.dart' show showFixedExpenseSheet;
 
 class FiorinoScreen extends ConsumerStatefulWidget {
   const FiorinoScreen({super.key});
@@ -213,6 +216,14 @@ class _FiorinoScreenState extends ConsumerState<FiorinoScreen> {
                   fmt: fmt,
                   onConfig: () => _showConfigSheet(context, state.config),
                 ),
+              ),
+            ),
+
+            // Gastos fixos da Fiorino
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.md, AppSpace.gutter, 0),
+                child: _FiorinoFixedPanel(fmt: fmt, monthFree: state.monthAvailableReceived),
               ),
             ),
 
@@ -1292,6 +1303,147 @@ class _PendingPanel extends ConsumerWidget {
             }),
           ],
         ],
+      ),
+    );
+  }
+}
+
+
+/// Monthly fixed costs of the Fiorino (seguro, financiamento, rastreador, DAS...), like the
+/// Studio's: paid check per month, and they come out of the Fiorino's free money before it
+/// counts as household income.
+class _FiorinoFixedPanel extends ConsumerWidget {
+  final NumberFormat fmt;
+  final double monthFree;
+  const _FiorinoFixedPanel({required this.fmt, required this.monthFree});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final fixedState = ref.watch(fixedExpenseProvider);
+    final all = fixedState.expenses.where((e) => e.scope == 'fiorino').toList()
+      ..sort((a, b) => a.dueDay.compareTo(b.dueDay));
+    final now = DateTime.now();
+    final paid = fixedState.paidIds(now.year, now.month);
+    final total = fixedState.fiorinoTotal;
+    final pending = fixedState.fiorinoExpenses.where((e) => !paid.contains(e.id)).fold(0.0, (s, e) => s + e.amount);
+    final toHome = monthFree - total;
+    final covered = monthFree >= total;
+
+    return Panel(
+      padding: const EdgeInsets.all(AppSpace.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const IconTile(icon: Icons.repeat_rounded, color: AppColors.spent, size: 34),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('GASTOS FIXOS DA FIORINO', style: AppText.label()),
+                    Text(all.isEmpty ? 'Seguro, financiamento, rastreador, DAS…' : '${fmt.format(total)} por mês · pendente ${fmt.format(pending)}',
+                        style: AppText.body(size: 11.5, color: AppColors.textMuted)),
+                  ],
+                ),
+              ),
+              TextButton(
+                onPressed: () => showFixedExpenseSheet(context, ref, initialScope: 'fiorino'),
+                child: const Text('+ Nova'),
+              ),
+            ],
+          ),
+          if (all.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            for (final e in all) _FiorinoFixedRow(expense: e, paid: paid.contains(e.id), fmt: fmt),
+            const Divider(height: 18),
+            Row(children: [
+              Icon(covered ? Icons.check_circle_rounded : Icons.warning_amber_rounded, size: 16,
+                  color: covered ? AppColors.success : AppColors.warning),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Livre do mês ${fmt.format(monthFree)} − fixas ${fmt.format(total)} = '
+                  '${covered ? 'vai para casa ${fmt.format(toHome)}' : 'faltam ${fmt.format(-toHome)}'}',
+                  style: AppText.body(size: 12, color: covered ? AppColors.textSecondary : AppColors.warning),
+                ),
+              ),
+            ]),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _FiorinoFixedRow extends ConsumerWidget {
+  final FixedExpense expense;
+  final bool paid;
+  final NumberFormat fmt;
+  const _FiorinoFixedRow({required this.expense, required this.paid, required this.fmt});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = DateTime.now();
+    final n = ref.read(fixedExpenseProvider.notifier);
+    final active = expense.isActive;
+    return InkWell(
+      borderRadius: BorderRadius.circular(AppRadius.control),
+      onTap: () => showFixedExpenseSheet(context, ref, existing: expense),
+      onLongPress: () async {
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (d) => AlertDialog(
+            title: const Text('Apagar gasto fixo?'),
+            content: Text('"${expense.description}" sai dos gastos fixos da Fiorino.', style: AppText.body()),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancelar')),
+              TextButton(onPressed: () => Navigator.pop(d, true), child: const Text('Apagar', style: TextStyle(color: AppColors.danger))),
+            ],
+          ),
+        );
+        if (ok == true) n.delete(expense.id);
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(
+          children: [
+            GestureDetector(
+              onTap: !active ? null : () => paid ? n.unmarkPaid(expense.id, now.year, now.month) : n.markPaid(expense.id, now.year, now.month),
+              child: Container(
+                width: 24,
+                height: 24,
+                margin: const EdgeInsets.only(right: 12),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: paid ? AppColors.success.withOpacity(0.2) : Colors.transparent,
+                  border: Border.all(color: paid ? AppColors.success : AppColors.textMuted, width: 1.5),
+                ),
+                child: paid ? const Icon(Icons.check_rounded, size: 15, color: AppColors.success) : null,
+              ),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(expense.description,
+                      style: AppText.body(size: 13.5, color: active ? AppColors.textPrimary : AppColors.textMuted, weight: FontWeight.w600)
+                          .copyWith(decoration: active ? null : TextDecoration.lineThrough)),
+                  Text(
+                    [
+                      'vence dia ${expense.dueDay}',
+                      if (paid) 'pago este mês' else if (now.day > expense.dueDay) 'atrasado',
+                      if (!active) 'pausado',
+                    ].join(' · '),
+                    style: AppText.body(size: 11.5, color: !paid && active && now.day > expense.dueDay ? AppColors.danger : AppColors.textMuted),
+                  ),
+                ],
+              ),
+            ),
+            Text(fmt.format(expense.amount), style: AppText.figure(size: 14, color: paid ? AppColors.textMuted : AppColors.textPrimary)),
+          ],
+        ),
       ),
     );
   }

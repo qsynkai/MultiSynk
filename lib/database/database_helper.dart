@@ -66,7 +66,7 @@ const _seedVehicles = [
 ];
 
 class DatabaseHelper {
-  static const schemaVersion = 16;
+  static const schemaVersion = 17;
 
   static final DatabaseHelper instance = DatabaseHelper._internal();
   DatabaseHelper._internal()
@@ -297,6 +297,20 @@ class DatabaseHelper {
     if (oldVersion < 16) {
       await _createWeekTables(db);
     }
+    if (oldVersion < 17) {
+      // Eventos semanais fixos.
+      for (final c in const [
+        ('weekly', 'INTEGER NOT NULL DEFAULT 0'),
+        ('until', 'TEXT'),
+        ('done_dates', 'TEXT'),
+        ('skip_dates', 'TEXT'),
+      ]) {
+        final (column, type) = c;
+        if (!await _hasColumn(db, 'week_items', column)) {
+          await db.execute('ALTER TABLE week_items ADD COLUMN $column $type');
+        }
+      }
+    }
   }
 
   /// Weekly planner items and transfers to the savings box (sync columns included).
@@ -312,6 +326,10 @@ class DatabaseHelper {
         done INTEGER NOT NULL DEFAULT 0,
         created_by TEXT,
         created_at TEXT NOT NULL,
+        weekly INTEGER NOT NULL DEFAULT 0,
+        until TEXT,
+        done_dates TEXT,
+        skip_dates TEXT,
         updated_at INTEGER NOT NULL DEFAULT 0,
         dirty INTEGER NOT NULL DEFAULT 1
       )

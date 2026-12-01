@@ -16,6 +16,8 @@ class FixedExpenseState {
 
   List<FixedExpense> get studioExpenses  => expenses.where((e) => e.scope == 'studio'   && e.isActive).toList();
   List<FixedExpense> get personalExpenses => expenses.where((e) => e.scope == 'personal' && e.isActive).toList();
+  List<FixedExpense> get fiorinoExpenses  => expenses.where((e) => e.scope == 'fiorino'  && e.isActive).toList();
+  double get fiorinoTotal => fiorinoExpenses.fold(0, (s, e) => s + e.amount);
 
   double get studioTotal   => studioExpenses.fold(0, (s, e) => s + e.amount);
   double get personalTotal => personalExpenses.fold(0, (s, e) => s + e.amount);

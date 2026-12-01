@@ -6,7 +6,7 @@ class FixedExpense {
   final String description;
   final double amount;
   final String category;
-  final String scope; // 'studio' | 'personal'
+  final String scope; // 'studio' | 'personal' | 'fiorino'
   final bool isActive;
   final int dueDay;
   final PaymentMethod? paymentMethod;

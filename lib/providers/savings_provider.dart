@@ -54,7 +54,8 @@ final currentBudgetProvider = Provider<BudgetSnapshot>((ref) {
     receivables: finance.receivables,
     personalFixed: fixedState.personalExpenses,
     paidFixedExpenseIds: fixedState.paidIds(now.year, now.month),
-    fiorinoMonthAvailable: fiorino.monthAvailableReceived,
+    // Fixas da Fiorino saem do livre da Fiorino antes de virar renda da casa.
+    fiorinoMonthAvailable: fiorino.monthAvailableReceived - fixedState.fiorinoTotal,
     // Studio = pró-labore dos atendimentos + retirada da Loja.
     studioMonthProlabore: studio.monthProlabore + storeMonth.withdrawal,
     reservePercent: ref.watch(reservePercentProvider),

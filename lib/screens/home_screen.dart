@@ -197,7 +197,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       receivables: finance.receivables,
       personalFixed: fixedState.personalExpenses,
       paidFixedExpenseIds: fixedState.paidIds(now.year, now.month),
-      fiorinoMonthAvailable: fiorino.monthAvailableReceived,
+      fiorinoMonthAvailable: fiorino.monthAvailableReceived - fixedState.fiorinoTotal,
       studioMonthProlabore: studioIncome,
       reservePercent: reservePercent,
     );
@@ -210,7 +210,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       personalFixed: fixedState.personalExpenses,
       paidFor: (m) => fixedState.paidIds(m.year, m.month),
       incomeFor: (m) => (
-        fiorino.availableReceivedIn(m),
+        fiorino.availableReceivedIn(m) - fixedState.fiorinoTotal,
         studio.prolaboreIn(m) +
             storeMonth(month: m, sales: store.sales, studioExpenses: studio.storeAndSharedExpenses, config: store.config).withdrawal,
       ),

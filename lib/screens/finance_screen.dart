@@ -482,6 +482,7 @@ class _FixedExpensesTab extends ConsumerWidget {
       });
     final personal = sorted('personal');
     final studio = sorted('studio');
+    final fiorinoFixed = sorted('fiorino');
     final active = state.expenses.where((e) => e.isActive).toList();
     final total = active.fold(0.0, (s, e) => s + e.amount);
     final paid = active.where((e) => state.isPaid(e.id, now.year, now.month)).fold(0.0, (s, e) => s + e.amount);
@@ -556,6 +557,7 @@ class _FixedExpensesTab extends ConsumerWidget {
             style: AppText.body(size: 11.5, color: AppColors.textMuted)),
         group('Casa / Pessoal', personal),
         group('Studio', studio),
+        group('Fiorino', fiorinoFixed),
       ],
     );
   }
@@ -564,13 +566,13 @@ class _FixedExpensesTab extends ConsumerWidget {
 }
 
 /// Add (existing == null) or edit a fixed expense.
-void showFixedExpenseSheet(BuildContext context, WidgetRef ref, {FixedExpense? existing}) {
+void showFixedExpenseSheet(BuildContext context, WidgetRef ref, {FixedExpense? existing, String? initialScope}) {
   final descCtrl = TextEditingController(text: existing?.description ?? '');
   final amountCtrl = TextEditingController(
       text: existing == null ? '' : existing.amount.toStringAsFixed(2).replaceAll('.', ','));
   final dueCtrl = TextEditingController(text: existing == null ? '' : '${existing.dueDay}');
   final cards = ref.read(paymentCardProvider).cards;
-  String scope = existing?.scope ?? 'personal';
+  String scope = existing?.scope ?? initialScope ?? 'personal';
   PaymentMethod? paymentMethod = existing?.paymentMethod;
   PaymentCard? selectedCard;
   for (final c in cards) {
@@ -610,8 +612,8 @@ void showFixedExpenseSheet(BuildContext context, WidgetRef ref, {FixedExpense? e
             const SizedBox(height: 8),
             Row(
               children: [
-                for (final option in const [('personal', 'Casa / Pessoal'), ('studio', 'Studio')]) ...[
-                  if (option.$1 == 'studio') const SizedBox(width: 10),
+                for (final option in const [('personal', 'Casa'), ('studio', 'Studio'), ('fiorino', 'Fiorino')]) ...[
+                  if (option.$1 != 'personal') const SizedBox(width: 8),
                   Expanded(
                     child: GestureDetector(
                       onTap: () => setState(() => scope = option.$1),

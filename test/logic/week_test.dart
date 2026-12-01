@@ -5,7 +5,7 @@ import 'package:multisynk/models/transaction.dart';
 import 'package:multisynk/models/week_item.dart';
 import 'package:multisynk/providers/savings_provider.dart' show transferredIn;
 import 'package:multisynk/providers/week_provider.dart';
-import 'package:multisynk/services/notification_service.dart' show reminderTimes;
+import 'package:multisynk/services/notification_service.dart' show buildReminders;
 
 import '../support/test_db.dart';
 
@@ -68,12 +68,55 @@ void main() {
     await h.close();
   });
 
-  test('lembretes de compromisso: a cada 2h no dia (8h–20h) + 1h antes; para quando feito', () {
+  test('lembretes: todos os tipos, 1 aviso por horário (8h–20h) com o que falta + 1h antes', () {
     final c = WeekItem(id: 'c', date: DateTime(2026, 12, 1), title: 'Dentista', kind: WeekKind.compromisso, time: '14:30', createdAt: DateTime(2026, 11, 1));
-    final times = reminderTimes(c, DateTime(2026, 12, 1, 11, 0));
-    expect(times.map((t) => '${t.hour}:${t.minute}'), ['12:0', '13:30', '14:0', '16:0', '18:0', '20:0']);
-    expect(reminderTimes(c.copyWith(done: true), DateTime(2026, 12, 1, 7)), isEmpty);
-    expect(reminderTimes(item('tarefa', DateTime(2026, 12, 1)), DateTime(2026, 12, 1, 7)), isEmpty, reason: 'só compromissos');
-    expect(reminderTimes(c.copyWith(clearTime: true), DateTime(2026, 11, 30)).length, 7);
+    final t = WeekItem(id: 't', date: DateTime(2026, 12, 1), title: 'Pagar boleto', createdAt: DateTime(2026, 11, 1));
+    final feito = WeekItem(id: 'f', date: DateTime(2026, 12, 1), title: 'Feito', done: true, createdAt: DateTime(2026, 11, 1));
+    final r = buildReminders([c, t, feito], DateTime(2026, 12, 1, 11, 0));
+    expect(r.map((x) => '${x.at.hour}:${x.at.minute}'), ['12:0', '13:30', '14:0', '16:0', '18:0', '20:0']);
+    expect(r.first.title, '2 pendentes hoje');
+    expect(r.first.body, '14:30 Dentista · Pagar boleto');
+    expect(r[1].title, 'Daqui a 1 hora: Dentista');
+
+    final soTarefa = buildReminders([t], DateTime(2026, 11, 30, 21));
+    expect(soTarefa.length, 7, reason: 'tarefa também gera lembrete, amanhã de 8h a 20h');
+    expect(soTarefa.first.title, 'Tarefa amanhã: Pagar boleto');
+    expect(buildReminders([feito], DateTime(2026, 12, 1, 7)), isEmpty);
+  });
+
+  test('evento semanal fixo: aparece toda semana, feito e "tirar só este dia" valem por dia', () {
+    final academia = WeekItem(
+      id: 'a', date: DateTime(2026, 12, 1), title: 'Academia', kind: WeekKind.compromisso, time: '19:00',
+      weekly: true, createdAt: DateTime(2026, 11, 1),
+    );
+    expect(academia.occursOn(DateTime(2026, 12, 8)), isTrue); // terça seguinte
+    expect(academia.occursOn(DateTime(2026, 11, 24)), isFalse, reason: 'antes de começar');
+    expect(academia.occursOn(DateTime(2026, 12, 9)), isFalse, reason: 'outro dia da semana');
+
+    final s = WeekState(items: [academia.copyWith(doneDates: {'2026-12-01'}, skipDates: {'2026-12-15'})]);
+    expect(s.on(DateTime(2026, 12, 1)).single.done, isTrue);
+    expect(s.on(DateTime(2026, 12, 8)).single.done, isFalse, reason: 'feito só naquela semana');
+    expect(s.on(DateTime(2026, 12, 15)), isEmpty, reason: 'tirado só desse dia');
+    expect(s.occurrences(DateTime(2026, 11, 30), 35).length, 4); // 1, 8, 22 e 29/12 (15 tirado)
+    final occ = s.on(DateTime(2026, 12, 8)).single;
+    expect(occ.series.date, DateTime(2026, 12, 1), reason: 'editar a ocorrência mexe na série');
+    expect(s.after(DateTime(2026, 11, 30)), isEmpty, reason: 'fixos não poluem "mais adiante"');
+
+    final parou = WeekState(items: [academia.copyWith(until: DateTime(2026, 12, 14))]);
+    expect(parou.on(DateTime(2026, 12, 15)), isEmpty);
+    expect(parou.on(DateTime(2026, 12, 8)).length, 1);
+
+    // Lembretes saem para cada semana do evento fixo.
+    final r = buildReminders(s.occurrences(DateTime(2026, 12, 7), 7), DateTime(2026, 12, 7, 9));
+    expect(r.where((x) => x.at.day == 8).length, 8); // 7 horários + 1h antes
+  });
+
+  test('evento semanal persiste dias feitos e tirados', () async {
+    final h = newTestDb('weekly', TestClock());
+    final w = WeekItem(id: 'w', date: DateTime(2026, 12, 2), title: 'Feira', kind: WeekKind.compra, weekly: true,
+        until: DateTime(2027, 3, 31), doneDates: {'2026-12-02'}, skipDates: {'2026-12-09'}, createdAt: DateTime(2026, 11, 1));
+    await h.saveWeekItem(w);
+    expect((await h.getWeekItems()).single.toMap(), w.toMap());
+    await h.close();
   });
 }

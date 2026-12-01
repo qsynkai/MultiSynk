@@ -13,6 +13,7 @@ import 'providers/studio_provider.dart';
 import 'providers/store_provider.dart';
 import 'providers/settings_provider.dart';
 import 'providers/week_provider.dart';
+import 'services/notification_service.dart';
 import 'providers/savings_provider.dart';
 import 'providers/task_provider.dart';
 import 'providers/vehicle_provider.dart';
@@ -47,6 +48,8 @@ class _MultiSynkAppState extends ConsumerState<MultiSynkApp> with WidgetsBinding
     _startSyncTimer();
     SyncService.syncAll();
     if (kIsWeb) return;
+    // Ask for the notification permission once the app is on screen (not during startup).
+    WidgetsBinding.instance.addPostFrameCallback((_) => NotificationService.requestPermission());
     HomeWidget.initiallyLaunchedFromHomeWidget().then(_handleWidgetUri);
     _widgetSub = HomeWidget.widgetClicked.listen(_handleWidgetUri);
   }

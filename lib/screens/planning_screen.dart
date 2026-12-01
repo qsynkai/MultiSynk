@@ -77,7 +77,7 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
       receivables: finance.receivables,
       personalFixed: fixedState.personalExpenses,
       paidFixedExpenseIds: paidFixedIds,
-      fiorinoMonthAvailable: _isFuture || _isPast ? 0 : fiorino.monthAvailableReceived,
+      fiorinoMonthAvailable: _isFuture || _isPast ? 0 : fiorino.monthAvailableReceived - fixedState.fiorinoTotal,
       studioMonthProlabore: _isFuture || _isPast ? 0 : studio.monthProlabore + ref.watch(storeMonthProvider).withdrawal,
       includeOverdueReceivables: !_isFuture && !_isPast,
     );
