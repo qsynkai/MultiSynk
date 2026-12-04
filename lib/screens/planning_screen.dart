@@ -80,6 +80,8 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
       fiorinoMonthAvailable: _isFuture || _isPast ? 0 : fiorino.monthAvailableReceived - fixedState.fiorinoTotal,
       studioMonthProlabore: _isFuture || _isPast ? 0 : studio.monthProlabore + ref.watch(storeMonthProvider).withdrawal,
       includeOverdueReceivables: !_isFuture && !_isPast,
+      cards: ref.watch(paymentCardProvider).cards,
+      billPayments: ref.watch(paymentCardProvider).billPayments,
     );
 
     final monthLabel = DateFormat('MMMM yyyy', 'pt_BR').format(_selectedMonth);
@@ -293,9 +295,11 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                     personalFixed: fixedState.personalExpenses,
                     paidFixedExpenseIds: fixedState.paidIds(m.year, m.month),
                     includeOverdueReceivables: false,
+                    cards: ref.watch(paymentCardProvider).cards,
+                    billPayments: ref.watch(paymentCardProvider).billPayments,
                   );
                   final inc = mb.monthIncome + mb.receivablesDue;
-                  final out = mb.monthExpenses + mb.pendingFixed;
+                  final out = mb.monthExpenses + mb.pendingBills;
                   final left = mb.available;
                   final label = DateFormat('MMM yy', 'pt_BR').format(m).replaceAll('.', '');
                   return SizedBox(

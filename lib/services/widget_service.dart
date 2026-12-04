@@ -49,7 +49,7 @@ class WidgetService {
       'week_until': weekUntil,
       'receivables': _fmt.format(receivables),
       'month_expenses': _fmt.format(monthExpenses),
-      'pending_fixed': pendingFixed > 0 ? '${_fmt.format(pendingFixed)} em fixas ainda a pagar' : '',
+      'pending_fixed': pendingFixed > 0 ? '${_fmt.format(pendingFixed)} em fixas e faturas a pagar' : '',
       'fiorino_today': fiorinoToday != null ? _fmt.format(fiorinoToday) : '',
       'task_1': topTasks.isNotEmpty ? topTasks[0] : '',
       'task_2': topTasks.length > 1 ? topTasks[1] : '',

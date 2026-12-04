@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'payment_card_provider.dart';
 import 'package:uuid/uuid.dart';
 import '../database/database_helper.dart';
 import '../logic/budget.dart';
@@ -59,6 +60,8 @@ final currentBudgetProvider = Provider<BudgetSnapshot>((ref) {
     // Studio = pró-labore dos atendimentos + retirada da Loja.
     studioMonthProlabore: studio.monthProlabore + storeMonth.withdrawal,
     reservePercent: ref.watch(reservePercentProvider),
+    cards: ref.watch(paymentCardProvider).cards,
+    billPayments: ref.watch(paymentCardProvider).billPayments,
   );
 });
 

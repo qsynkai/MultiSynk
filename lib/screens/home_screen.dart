@@ -204,6 +204,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       fiorinoMonthAvailable: fiorino.monthAvailableReceived - fixedState.fiorinoTotal,
       studioMonthProlabore: studioIncome,
       reservePercent: reservePercent,
+      cards: cardState.cards,
+      billPayments: cardState.billPayments,
     );
     // Progressão: o que sobrou nos meses fechados do ano + o que este mês guarda.
     final store = ref.watch(storeProvider);
@@ -213,6 +215,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       receivables: finance.receivables,
       personalFixed: fixedState.personalExpenses,
       paidFor: (m) => fixedState.paidIds(m.year, m.month),
+      cards: cardState.cards,
+      billPayments: cardState.billPayments,
       incomeFor: (m) => (
         fiorino.availableReceivedIn(m) - fixedState.fiorinoTotal,
         studio.prolaboreIn(m) +
@@ -241,14 +245,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       now: now,
       dailyMin: dailyMin,
       cashOnHand: cashOnHand,
-      pendingFixed: budget.pendingFixed + studioFixedOpen,
+      pendingFixed: budget.pendingFixed + budget.pendingCards + studioFixedOpen,
       weeklyBudget: budget.weeklyBudget,
       launchedToday: fiorino.todayEntry != null || studio.hasTodayRevenue,
     );
     // Média por dia de trabalho do que já ficou para a casa (sugestão para o mínimo).
     final dailyAverage = (fiorino.monthAvailableReceived + studioIncome) / workdaysSoFar(now);
     final combinedMonthExpenses = budget.monthExpenses;
-    final pendingFixed = budget.pendingFixed;
+    final pendingFixed = budget.pendingBills;
     final combinedWeeklyBudget = budget.weeklyBudget;
 
     final currentMonthReceivables = budget.receivablesDue;
@@ -267,6 +271,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       final toPay = bills.toPay != null && !bills.toPay!.isPaid ? bills.toPay!.total : 0.0;
       return s + toPay + (bills.open.isPaid ? 0 : bills.open.total);
     });
+    // Faturas que vencem nos próximos meses (compras de agora): só para acompanhar.
+    final cardsLater = cardState.cards.fold(0.0, (s, c) {
+      final open = cardBillsAt(c, finance.transactions, cardState.billPayments, now).open;
+      final later = open.dueDate.year * 12 + open.dueDate.month > now.year * 12 + now.month;
+      return s + (later && !open.isPaid && open.total > 0 ? open.total : 0);
+    });
 
     if (!finance.isLoading && !fiorino.isLoading && !cardState.isLoading && !fixedState.isLoading) {
       final topTasks = tasks.pendingTasks.take(3).map((t) => t.title).toList();
@@ -280,10 +290,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             cashOnHand: budget.monthIncome - budget.spentToDate - ref.read(savingsDueProvider).transferred,
             // Meter positions in % of the month's income (-1 hides the bar when there is no income).
             meterUsed: budget.monthIncome > 0
-                ? (((budget.monthExpenses + budget.pendingFixed) / budget.monthIncome) * 100).round().clamp(0, 100)
+                ? (((budget.monthExpenses + budget.pendingBills) / budget.monthIncome) * 100).round().clamp(0, 100)
                 : -1,
             meterReserveEnd: budget.monthIncome > 0
-                ? (((budget.monthExpenses + budget.pendingFixed + budget.reserve) / budget.monthIncome) * 100).round().clamp(0, 100)
+                ? (((budget.monthExpenses + budget.pendingBills + budget.reserve) / budget.monthIncome) * 100).round().clamp(0, 100)
                 : -1,
             weekUntil: 'até ${DateFormat("EEE dd/MM", 'pt_BR').format(_weekEnd(now)).replaceAll('.', '')}',
             fiorinoToday: fiorino.todayEntry?.amount,
@@ -410,7 +420,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 child: _SpendHero(
                   budget: budget,
                   reservePercent: reservePercent,
-                  cardTotal: cardTotal,
+                  cardTotal: cardsLater,
                   now: now,
                   fmt: fmt,
                   yearSaved: yearSaved,
@@ -430,6 +440,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   outlook: outlook,
                   dailyMin: dailyMin,
                   casaFixed: budget.pendingFixed,
+                  cardsDue: budget.pendingCards,
+                  cardsLater: cardsLater,
                   studioFixed: studioFixedOpen,
                   fiorinoFixed: fiorinoFixedOpen,
                   cashOnHand: cashOnHand,
@@ -1040,7 +1052,7 @@ class _SpendHero extends StatelessWidget {
     final monthEnd = DateTime(now.year, now.month + 1, 0);
     final until = sunday.isAfter(monthEnd) ? monthEnd : sunday;
     final income = budget.monthIncome;
-    final committedShare = income > 0 ? (budget.monthExpenses + budget.pendingFixed) / income : 0.0;
+    final committedShare = income > 0 ? (budget.monthExpenses + budget.pendingBills) / income : 0.0;
 
     // One status sentence, most urgent first.
     final Tone tone;
@@ -1062,12 +1074,12 @@ class _SpendHero extends StatelessWidget {
       tone = Tone.info;
       icon = Icons.info_outline_rounded;
       status = '${(committedShare * 100).round()}% do que já entrou tem destino certo. Normal antes das próximas entradas.';
-    } else if (budget.pendingFixed > 0 || cardTotal > 0) {
+    } else if (budget.pendingBills > 0) {
       tone = Tone.info;
       icon = Icons.event_note_rounded;
       final parts = [
         if (budget.pendingFixed > 0) 'fixas ${fmt.format(budget.pendingFixed)}',
-        if (cardTotal > 0) 'cartões ${fmt.format(cardTotal)}',
+        if (budget.pendingCards > 0) 'faturas ${fmt.format(budget.pendingCards)}',
       ];
       status = 'Já reservado para pagar: ${parts.join(' · ')}.';
     } else {
@@ -1136,6 +1148,7 @@ class _SpendHero extends StatelessWidget {
             segments: [
               MeterSegment('Gasto', budget.monthExpenses, AppColors.spent),
               MeterSegment('Fixas a pagar', budget.pendingFixed, AppColors.committed),
+              MeterSegment('Faturas a pagar', budget.pendingCards, AppColors.accent),
               MeterSegment('Guardar', budget.reserve, AppColors.reserve),
               MeterSegment('Livre', budget.spendable > 0 ? budget.spendable : 0, AppColors.primary),
             ],
@@ -1634,6 +1647,8 @@ class _MonthOutlookCard extends StatelessWidget {
   final MonthOutlook outlook;
   final double dailyMin;
   final double casaFixed; // a pagar, sai da previsão
+  final double cardsDue; // faturas que vencem este mês (ou atrasadas), sai da previsão
+  final double cardsLater; // faturas dos próximos meses, só informativo
   final double studioFixed; // do Studio e da Loja ainda não lançadas, sai da previsão
   final double fiorinoFixed; // a pagar, já descontadas do caixa
   final double cashOnHand;
@@ -1646,6 +1661,8 @@ class _MonthOutlookCard extends StatelessWidget {
     required this.outlook,
     required this.dailyMin,
     required this.casaFixed,
+    this.cardsDue = 0,
+    this.cardsLater = 0,
     required this.studioFixed,
     required this.fiorinoFixed,
     required this.cashOnHand,
@@ -1730,14 +1747,17 @@ class _MonthOutlookCard extends StatelessWidget {
               style: AppText.body(size: 11, color: AppColors.textMuted),
             ),
           _OutlookLine('Em caixa hoje', fmt.format(cashOnHand)),
-          if (casaFixed > 0 || studioFixed > 0 || fiorinoFixed > 0) ...[
+          if (casaFixed > 0 || studioFixed > 0 || fiorinoFixed > 0 || cardsDue > 0) ...[
             const SizedBox(height: 4),
-            Text('CONTAS FIXAS QUE FALTAM', style: AppText.label()),
-            if (casaFixed > 0) _OutlookLine('   Casa', '− ${fmt.format(casaFixed)}'),
+            Text('CONTAS QUE FALTAM', style: AppText.label()),
+            if (casaFixed > 0) _OutlookLine('   Fixas da casa', '− ${fmt.format(casaFixed)}'),
+            if (cardsDue > 0) _OutlookLine('   Faturas do cartão', '− ${fmt.format(cardsDue)}'),
             if (studioFixed > 0) _OutlookLine('   Studio e Loja', '− ${fmt.format(studioFixed)}'),
             if (fiorinoFixed > 0)
               _OutlookLine('   Fiorino (já saiu do caixa)', fmt.format(fiorinoFixed), color: AppColors.textMuted),
           ],
+          if (cardsLater > 0)
+            _OutlookLine('   Cartão no próximo mês (fatura aberta)', fmt.format(cardsLater), color: AppColors.textMuted),
           const Divider(height: 14),
           _OutlookLine('Fechamento previsto', fmt.format(outlook.projectedEnd),
               bold: true, color: outlook.projectedEnd >= 0 ? AppColors.success : AppColors.warning),

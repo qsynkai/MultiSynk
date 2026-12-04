@@ -1,4 +1,6 @@
+import '../models/card_bill_payment.dart';
 import '../models/fixed_expense.dart';
+import '../models/payment_card.dart';
 import '../models/receivable.dart';
 import '../models/transaction.dart';
 import 'money.dart';
@@ -25,6 +27,10 @@ class BudgetSnapshot {
   final double receivablesDue;
   final double monthExpenses;
   final double pendingFixed;
+
+  /// Card bills due this month that are not paid yet (purchases count in the month their
+  /// bill is due, not on the day of the purchase).
+  final double pendingCards;
   final double weekSpent;
   final int weeksLeft;
 
@@ -43,6 +49,7 @@ class BudgetSnapshot {
     required this.receivablesDue,
     required this.monthExpenses,
     required this.pendingFixed,
+    this.pendingCards = 0,
     required this.weekSpent,
     required this.weeksLeft,
     this.spentToDate = 0,
@@ -54,12 +61,15 @@ class BudgetSnapshot {
   double get leftoverAfterBills => monthIncome - fixedTotal > 0 ? monthIncome - fixedTotal : 0;
 
   /// Projection for the month: counts receivables as if they all arrive (used by Planejamento).
-  double get available => monthIncome + receivablesDue - monthExpenses - pendingFixed;
+  double get available => monthIncome + receivablesDue - monthExpenses - pendingFixed - pendingCards;
+
+  /// Everything still to pay this month: fixed bills + card bills.
+  double get pendingBills => pendingFixed + pendingCards;
 
   /// Money that is really free: only what already came in, minus everything spent and every
   /// fixed bill still to pay. Receivables only count once they are marked as received, so a
   /// late payment can never turn money you "could spend" into a bill you cannot pay.
-  double get safeAvailable => monthIncome - monthExpenses - pendingFixed;
+  double get safeAvailable => monthIncome - monthExpenses - pendingFixed - pendingCards;
 
   /// Free money minus the reserve: what can be spent in the rest of the month while bills stay
   /// covered AND the reserve is left over at the end.
@@ -92,8 +102,14 @@ BudgetSnapshot computeBudget({
   double studioMonthProlabore = 0,
   bool includeOverdueReceivables = true,
   double reservePercent = 0,
+  List<PaymentCard> cards = const [],
+  List<CardBillPayment> billPayments = const [],
 }) {
   final today = dateOnly(now);
+  final cardById = {for (final c in cards) c.id: c};
+  bool billPaid(String cardId, DateTime billMonth) => billPayments.any(
+      (p) => p.cardId == cardId && p.year == billMonth.year && p.month == billMonth.month);
+  var pendingCards = 0.0;
   final endOfToday = today.add(const Duration(days: 1));
   final monthStart = DateTime(now.year, now.month, 1);
   final nextMonthStart = DateTime(now.year, now.month + 1, 1);
@@ -108,6 +124,27 @@ BudgetSnapshot computeBudget({
   final transactionIds = <String>{};
   for (final t in transactions) {
     transactionIds.add(t.id);
+    // Credit card: the purchase (or refund) belongs to the month its bill is due. Paid bill =
+    // money that left; unpaid = still to pay, like a fixed bill.
+    final card = t.cardId == null ? null : cardById[t.cardId];
+    if (card != null && (isHouseholdExpense(t) || isCardRefund(t))) {
+      final billMonth = card.billMonthFor(t.date);
+      final value = isCardRefund(t) ? -t.amount : t.amount;
+      // Last month's bill still unpaid: overdue, so it is still owed now.
+      final lastMonth = DateTime(now.year, now.month - 1);
+      if (_inMonth(billMonth, lastMonth) && !billPaid(card.id, billMonth)) {
+        pendingCards += value;
+        continue;
+      }
+      if (!_inMonth(billMonth, now)) continue;
+      if (billPaid(card.id, billMonth)) {
+        monthExpenses += value;
+        spentToDate += value;
+      } else {
+        pendingCards += value;
+      }
+      continue;
+    }
     if (!_inMonth(t.date, now)) continue;
     if (isCardRefund(t)) {
       monthExpenses -= t.amount;
@@ -154,6 +191,7 @@ BudgetSnapshot computeBudget({
     receivablesDue: roundCents(receivablesDue),
     monthExpenses: roundCents(monthExpenses),
     pendingFixed: roundCents(pendingFixed),
+    pendingCards: roundCents(pendingCards > 0 ? pendingCards : 0),
     weekSpent: roundCents(weekSpent),
     weeksLeft: weeksLeftInMonth(now),
     spentToDate: roundCents(spentToDate),
@@ -180,6 +218,8 @@ List<MonthSaving> closedMonthSavings({
   required List<FixedExpense> personalFixed,
   required Set<String> Function(DateTime month) paidFor,
   required (double fiorino, double studio) Function(DateTime month) incomeFor,
+  List<PaymentCard> cards = const [],
+  List<CardBillPayment> billPayments = const [],
 }) {
   final result = <MonthSaving>[];
   for (var m = 1; m < now.month; m++) {
@@ -194,6 +234,8 @@ List<MonthSaving> closedMonthSavings({
       fiorinoMonthAvailable: fiorino,
       studioMonthProlabore: studio,
       includeOverdueReceivables: false,
+      cards: cards,
+      billPayments: billPayments,
     );
     if (b.monthIncome <= 0) continue;
     result.add(MonthSaving(month, b.safeAvailable > 0 ? b.safeAvailable : 0));

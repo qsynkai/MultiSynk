@@ -96,6 +96,7 @@ Valores do mês corrente, calculados pelo app. Use somente estes números.
   = Casa ${_m(casaIncome)} + Fiorino para casa ${_m(fioFree - fioFixed)} + Studio pró-labore ${_m(studio.monthProlabore)} + Loja retirada ${_m(storeNow.withdrawal)}
 - Gastos da casa no mês (inclui fixas pagas): ${_m(budget.monthExpenses)}
 - Contas fixas da casa ainda a pagar: ${_m(budget.pendingFixed)}
+- Faturas de cartão que vencem este mês (ou atrasadas) ainda a pagar: ${_m(budget.pendingCards)}
 - Guardar ${(reservePercent * 100).round()}% da sobra: ${_m(budget.reserve)} (já transferido para a caixinha: ${_m(transferredToSavings)})
 - Em caixa hoje (entrou − saiu − caixinha): ${_m(cashOnHand)}
 - Pode gastar esta semana: ${_m(budget.weeklyBudget)} (semanas restantes: ${budget.weeksLeft})
@@ -104,7 +105,7 @@ Valores do mês corrente, calculados pelo app. Use somente estes números.
 ${dailyMin > 0 ? '''- Mínimo do casal por dia de trabalho (seg–sáb): ${_m(dailyMin)}
 - Dias de trabalho restantes no mês: ${outlook.workdaysLeft}
 - Ainda deve entrar, no mínimo: ${_m(outlook.expected)}${outlook.netShare < 0.999 ? ' (já sem os cofrinhos: ${_m(outlook.grossExpected)} brutos, ${((1 - outlook.netShare) * 100).round()}% ficam nos cofrinhos)' : ' (cofrinhos desligados: o bruto vai todo para a casa)'}
-- Fechamento previsto (caixa + o que vai entrar − fixas a pagar da Casa − fixas do Studio/Loja ainda não lançadas; as da Fiorino já saíram do caixa): ${_m(outlook.projectedEnd)}''' : '- Mínimo diário do casal: não informado (não projete entradas futuras)'}
+- Fechamento previsto (caixa + o que vai entrar − fixas a pagar da Casa − faturas do mês a pagar − fixas do Studio/Loja ainda não lançadas; as da Fiorino já saíram do caixa): ${_m(outlook.projectedEnd)}''' : '- Mínimo diário do casal: não informado (não projete entradas futuras)'}
 
 === CASA (contas pessoais) ===
 - Receitas lançadas na Casa: ${_m(casaIncome)}
@@ -113,7 +114,8 @@ ${dailyMin > 0 ? '''- Mínimo do casal por dia de trabalho (seg–sáb): ${_m(da
 ${cats.isEmpty ? '  (nenhum gasto lançado)' : cats.take(8).map((e) => '  - ${e.key}: ${_m(e.value)}').join('\n')}
 - Contas fixas da casa:
 ${_fixedLines(fixed.personalExpenses, paid, now, dailyMin: dailyMin)}
-- Cartões de crédito a pagar (faturas fechadas não pagas + abertas, sem data de vencimento aqui): ${_m(cardTotal)}
+- Faturas de cartão deste mês ainda a pagar: ${_m(budget.pendingCards)} (já descontadas do livre do mês)
+- Total ainda devido nos cartões, incluindo a fatura aberta que vence nos próximos meses: ${_m(cardTotal)}
 - A receber pendente: ${receivables.isEmpty ? 'nada' : '${_m(receivables.fold(0.0, (s, r) => s + r.amountToReceive))} (${receivables.length} item${receivables.length > 1 ? 's' : ''})'}
 
 === FIORINO (fretes) ===
@@ -151,7 +153,8 @@ ${_fixedLines(fixed.studioExpenses, paid, now)}
 - Retirada para a casa: ${_m(storeNow.withdrawal)}
 - Fiado em aberto (vendido e ainda não recebido): ${_m(openFiado)}
 
-Como o app funciona: Fiorino e Studio têm renda diária. "Pode gastar" e "em caixa" só
+Como o app funciona: compra no cartão conta no mês em que a fatura vence (não no dia da
+compra); fatura paga vira gasto, fatura não paga fica em "a pagar". Fiorino e Studio têm renda diária. "Pode gastar" e "em caixa" só
 contam dinheiro que já entrou, então ficam negativos no começo da semana/mês e se recuperam
 com as próximas entradas. Fiorino, Studio e Loja têm caixa próprio; só o que "vai para a casa"
 entra na renda da casa.
