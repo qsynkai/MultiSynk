@@ -66,7 +66,7 @@ const _seedVehicles = [
 ];
 
 class DatabaseHelper {
-  static const schemaVersion = 17;
+  static const schemaVersion = 18;
 
   static final DatabaseHelper instance = DatabaseHelper._internal();
   DatabaseHelper._internal()
@@ -297,6 +297,12 @@ class DatabaseHelper {
     if (oldVersion < 16) {
       await _createWeekTables(db);
     }
+    if (oldVersion < 18) {
+      // Ganho mínimo do casal por dia (seg–sáb), para a análise da tela inicial.
+      if (!await _hasColumn(db, 'household_settings', 'daily_min')) {
+        await db.execute('ALTER TABLE household_settings ADD COLUMN daily_min REAL NOT NULL DEFAULT 0');
+      }
+    }
     if (oldVersion < 17) {
       // Eventos semanais fixos.
       for (final c in const [
@@ -352,6 +358,7 @@ class DatabaseHelper {
       CREATE TABLE IF NOT EXISTS household_settings(
         key TEXT PRIMARY KEY,
         reserve_percent REAL NOT NULL DEFAULT 0.30,
+        daily_min REAL NOT NULL DEFAULT 0,
         updated_at INTEGER NOT NULL DEFAULT 0,
         dirty INTEGER NOT NULL DEFAULT 1
       )
@@ -822,8 +829,26 @@ class DatabaseHelper {
     return rows.isEmpty ? null : asDouble(rows.first['reserve_percent'], 0.30);
   }
 
-  Future<void> saveReservePercent(double v) =>
-      _put('household_settings', {'key': 'household', 'reserve_percent': v}, pk: 'key');
+  Future<void> saveReservePercent(double v) => _saveSettings({'reserve_percent': v});
+
+  /// Minimum the couple makes per working day (Mon–Sat); 0 = not set.
+  Future<double> getDailyMin() async {
+    final db = await database;
+    final rows = await db.query('household_settings', where: 'key = ?', whereArgs: ['household']);
+    return rows.isEmpty ? 0 : asDouble(rows.first['daily_min'], 0);
+  }
+
+  Future<void> saveDailyMin(double v) => _saveSettings({'daily_min': v});
+
+  /// All settings share one row: keep the other values when changing one.
+  Future<void> _saveSettings(Map<String, dynamic> changes) async {
+    final db = await database;
+    final rows = await db.query('household_settings', where: 'key = ?', whereArgs: ['household']);
+    final current = rows.isEmpty
+        ? <String, dynamic>{'reserve_percent': 0.30, 'daily_min': 0.0}
+        : {'reserve_percent': rows.first['reserve_percent'], 'daily_min': rows.first['daily_min'] ?? 0.0};
+    await _put('household_settings', {'key': 'household', ...current, ...changes}, pk: 'key');
+  }
 
   // ── Semana e caixinha ───────────────────────────────────────────────────────
   Future<List<WeekItem>> getWeekItems() async {

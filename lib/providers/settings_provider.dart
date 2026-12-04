@@ -27,6 +27,30 @@ class ReservePercentNotifier extends StateNotifier<double> {
   }
 }
 
+/// Minimum the couple makes per working day (Mon–Sat), set by hand. Feeds the home
+/// "Análise do mês" so a negative week is read against what still comes in. 0 = not set.
+class DailyMinNotifier extends StateNotifier<double> {
+  DailyMinNotifier() : super(0) {
+    load();
+  }
+
+  Future<void> load() async {
+    try {
+      final v = await DatabaseHelper.instance.getDailyMin();
+      if (mounted) state = v;
+    } catch (_) {}
+  }
+
+  Future<void> set(double value) async {
+    state = value;
+    try {
+      await DatabaseHelper.instance.saveDailyMin(value);
+    } catch (_) {}
+  }
+}
+
+final dailyMinProvider = StateNotifierProvider<DailyMinNotifier, double>((ref) => DailyMinNotifier());
+
 final reservePercentProvider = StateNotifierProvider<ReservePercentNotifier, double>(
   (ref) => ReservePercentNotifier(),
 );

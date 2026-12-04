@@ -1,3 +1,4 @@
+import '../logic/outlook.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -216,6 +217,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ),
     );
     final yearSaved = closed.fold(0.0, (s, m) => s + m.leftover) + budget.reserve;
+    final dailyMin = ref.watch(dailyMinProvider);
+    final cashOnHand = budget.monthIncome - budget.spentToDate - ref.watch(savingsDueProvider).transferred;
+    final outlook = monthOutlook(
+      now: now,
+      dailyMin: dailyMin,
+      cashOnHand: cashOnHand,
+      pendingFixed: budget.pendingFixed,
+      weeklyBudget: budget.weeklyBudget,
+      launchedToday: fiorino.todayEntry != null || studio.hasTodayRevenue,
+    );
+    // Média por dia de trabalho do que já ficou para a casa (sugestão para o mínimo).
+    final dailyAverage = (fiorino.monthAvailableReceived + studioIncome) / workdaysSoFar(now);
     final combinedMonthIncome = budget.monthIncome;
     final combinedMonthExpenses = budget.monthExpenses;
     final pendingFixed = budget.pendingFixed;
@@ -321,6 +334,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         fixedState: fixedState,
                         appliedFixedIds: appliedFixedIds,
                         cardTotal: cardTotal,
+                        dailyMin: dailyMin,
+                        cashOnHand: cashOnHand,
+                        outlook: outlook,
                       ),
                     ),
                     const SizedBox(width: AppSpace.sm),
@@ -385,8 +401,26 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   fmt: fmt,
                   yearSaved: yearSaved,
                   // Em caixa: o que entrou − o que já saiu até hoje − o que foi para a caixinha.
-                  cashOnHand: budget.monthIncome - budget.spentToDate - ref.watch(savingsDueProvider).transferred,
+                  cashOnHand: cashOnHand,
+                  dailyMin: dailyMin,
                   onChangeReserve: () => _showReserveDialog(reservePercent, budget, closed, yearSaved),
+                ),
+              ),
+            ),
+
+            // ── Análise do mês: o que ainda vai entrar no ritmo do casal ──
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.md, AppSpace.gutter, 0),
+                child: _MonthOutlookCard(
+                  outlook: outlook,
+                  dailyMin: dailyMin,
+                  pendingFixed: budget.pendingFixed,
+                  cashOnHand: cashOnHand,
+                  yearSaved: yearSaved,
+                  now: now,
+                  fmt: fmt,
+                  onEditDailyMin: () => _showDailyMinDialog(dailyMin, dailyAverage),
                 ),
               ),
             ),
@@ -594,6 +628,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     required FixedExpenseState fixedState,
     required Set<String> appliedFixedIds,
     required double cardTotal,
+    required double dailyMin,
+    required double cashOnHand,
+    required MonthOutlook outlook,
   }) {
     final now = DateTime.now();
     final activeFixed = fixedState.personalExpenses.map((fe) => {
@@ -620,6 +657,56 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         weeksUntilMonthEnd: weeksUntilMonthEnd,
         activeFixed: activeFixed,
         cardTotal: cardTotal,
+        dailyMin: dailyMin,
+        cashOnHand: cashOnHand,
+        outlook: outlook,
+      ),
+    );
+  }
+
+  void _showDailyMinDialog(double current, double average) {
+    final fmt = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
+    final ctrl = TextEditingController(text: current > 0 ? current.toStringAsFixed(0) : '');
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(20, 16, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SheetTitle('Mínimo do casal por dia', subtitle: 'Segunda a sábado · vale para os dois celulares'),
+            Text(
+              'O mínimo que vocês dois fazem juntos num dia de trabalho. A análise usa esse valor '
+              'para mostrar o que ainda vai entrar até o fim do mês.',
+              style: AppText.body(size: 13, color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'Valor por dia', prefixText: 'R\$ '),
+            ),
+            if (average > 0) ...[
+              const SizedBox(height: 8),
+              Text('Pelo que já entrou este mês, a média é ${fmt.format(average)} por dia de trabalho.',
+                  style: AppText.body(size: 12, color: AppColors.textMuted)),
+            ],
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: () {
+                final v = double.tryParse(ctrl.text.replaceAll('.', '').replaceAll(',', '.').trim()) ?? 0;
+                ref.read(dailyMinProvider.notifier).set(v < 0 ? 0 : v);
+                Navigator.pop(ctx);
+              },
+              child: const Text('Salvar'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -637,8 +724,14 @@ class _AiAnalysisSheet extends StatefulWidget {
   final int weeksUntilMonthEnd;
   final List<Map<String, dynamic>> activeFixed;
   final double cardTotal;
+  final double dailyMin;
+  final double cashOnHand;
+  final MonthOutlook outlook;
 
   const _AiAnalysisSheet({
+    required this.dailyMin,
+    required this.cashOnHand,
+    required this.outlook,
     required this.monthIncome,
     required this.fiorinoMonthAvailable,
     required this.studioMonthProlabore,
@@ -680,6 +773,11 @@ class _AiAnalysisSheetState extends State<_AiAnalysisSheet> {
       weeksUntilMonthEnd: widget.weeksUntilMonthEnd,
       activeFixed: widget.activeFixed,
       cardTotal: widget.cardTotal,
+      dailyMin: widget.dailyMin,
+      cashOnHand: widget.cashOnHand,
+      expectedIncome: widget.outlook.expected,
+      workdaysLeft: widget.outlook.workdaysLeft,
+      projectedEnd: widget.outlook.projectedEnd,
     );
     if (mounted) setState(() { _analysis = result; _loading = false; });
   }
@@ -721,8 +819,8 @@ class _AiAnalysisSheetState extends State<_AiAnalysisSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Análise IA', style: AppText.title(size: 17)),
-                      const Text('Resumo do seu planejamento', style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+                      Text('Conversa com a IA', style: AppText.title(size: 17)),
+                      const Text('Leitura do mês, no ritmo de vocês', style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
                     ],
                   ),
                 ),
@@ -791,9 +889,11 @@ class _SpendHero extends StatelessWidget {
   final NumberFormat fmt;
   final double yearSaved;
   final double cashOnHand;
+  final double dailyMin;
   final VoidCallback onChangeReserve;
 
   const _SpendHero({
+    this.dailyMin = 0,
     required this.budget,
     required this.reservePercent,
     required this.cardTotal,
@@ -823,13 +923,17 @@ class _SpendHero extends StatelessWidget {
       icon = Icons.info_outline_rounded;
       status = 'Lance as receitas do mês para o app calcular quanto dá para gastar.';
     } else if (over) {
-      tone = Tone.bad;
-      icon = Icons.warning_amber_rounded;
-      status = 'Passou do seguro em ${fmt.format(weekly.abs())}. Evite gastos até entrar dinheiro.';
-    } else if (committedShare > 0.8) {
       tone = Tone.warn;
+      icon = Icons.wb_twilight_rounded;
+      final days = dailyMin > 0 ? (weekly.abs() / dailyMin).ceil() : 0;
+      status = days > 0
+          ? 'Semana ${fmt.format(weekly.abs())} acima do planejado. No ritmo de vocês, '
+              '$days dia${days > 1 ? 's' : ''} de trabalho cobre${days > 1 ? 'm' : ''} isso.'
+          : 'Semana ${fmt.format(weekly.abs())} acima do planejado. Segure os extras até a próxima entrada.';
+    } else if (committedShare > 0.8) {
+      tone = Tone.info;
       icon = Icons.info_outline_rounded;
-      status = '${(committedShare * 100).round()}% da renda já está comprometida. Vá com calma.';
+      status = '${(committedShare * 100).round()}% do que já entrou tem destino certo. Normal antes das próximas entradas.';
     } else if (budget.pendingFixed > 0 || cardTotal > 0) {
       tone = Tone.info;
       icon = Icons.event_note_rounded;
@@ -846,7 +950,7 @@ class _SpendHero extends StatelessWidget {
 
     return Panel(
       padding: const EdgeInsets.all(AppSpace.xl),
-      borderColor: over ? AppColors.danger.withOpacity(0.45) : AppColors.primary.withOpacity(0.28),
+      borderColor: over ? AppColors.warning.withOpacity(0.35) : AppColors.primary.withOpacity(0.28),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -873,24 +977,27 @@ class _SpendHero extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: Text(
               over ? '− ${fmt.format(weekly.abs())}' : fmt.format(weekly),
-              style: AppText.money(40, color: over ? AppColors.danger : AppColors.textPrimary, weight: FontWeight.w700),
+              style: AppText.money(40, color: over ? AppColors.warning : AppColors.textPrimary, weight: FontWeight.w700),
             ),
           ),
           const SizedBox(height: 2),
           Row(children: [
             Icon(Icons.account_balance_wallet_outlined, size: 14,
-                color: cashOnHand < 0 ? AppColors.danger : AppColors.textSecondary),
+                color: cashOnHand < 0 ? AppColors.warning : AppColors.textSecondary),
             const SizedBox(width: 5),
             Text('Em caixa: ', style: AppText.body(size: 12.5, color: AppColors.textMuted)),
             Text(fmt.format(cashOnHand),
-                style: AppText.figure(size: 13, color: cashOnHand < 0 ? AppColors.danger : AppColors.textPrimary)),
+                style: AppText.figure(size: 13, color: cashOnHand < 0 ? AppColors.warning : AppColors.textPrimary)),
           ]),
           const SizedBox(height: AppSpace.xs),
           Text(
             budget.spendable > 0
                 ? '${fmt.format(budget.spendable)} livres até o fim do mês, já sem o guardado, '
                     'divididos em ${budget.weeksLeft} semana${budget.weeksLeft > 1 ? 's' : ''}. Só conta dinheiro que já entrou.'
-                : 'Sem dinheiro livre no mês depois de gastos, fixas e reserva. Só conta dinheiro que já entrou.',
+                : income <= 0
+                    ? 'Cada dia de trabalho lançado aparece aqui.'
+                    : 'O que já entrou está todo com destino (gastos, fixas e guardado). '
+                        'Cada novo dia de trabalho libera espaço aqui.',
             style: AppText.body(size: 12, color: AppColors.textMuted),
           ),
           const SizedBox(height: AppSpace.lg),
@@ -1388,6 +1495,154 @@ class _LaunchWeek extends ConsumerWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+
+/// "Análise do mês": reads the month with what the couple still makes per working day, so a
+/// negative week shows next to how it gets covered. Calm wording on purpose.
+class _MonthOutlookCard extends StatelessWidget {
+  final MonthOutlook outlook;
+  final double dailyMin;
+  final double pendingFixed;
+  final double cashOnHand;
+  final double yearSaved;
+  final DateTime now;
+  final NumberFormat fmt;
+  final VoidCallback onEditDailyMin;
+
+  const _MonthOutlookCard({
+    required this.outlook,
+    required this.dailyMin,
+    required this.pendingFixed,
+    required this.cashOnHand,
+    required this.yearSaved,
+    required this.now,
+    required this.fmt,
+    required this.onEditDailyMin,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final monthEnd = DateTime(now.year, now.month + 1, 0);
+    if (dailyMin <= 0) {
+      return Panel(
+        padding: const EdgeInsets.all(AppSpace.lg),
+        child: Row(children: [
+          const IconTile(icon: Icons.auto_awesome_rounded, color: AppColors.primaryLight, size: 34),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('ANÁLISE DO MÊS', style: AppText.label()),
+              const SizedBox(height: 2),
+              Text('Informe quanto vocês fazem no mínimo por dia (seg–sáb) para ver o mês com o que ainda vai entrar.',
+                  style: AppText.body(size: 12, color: AppColors.textSecondary)),
+            ]),
+          ),
+          TextButton(onPressed: onEditDailyMin, child: const Text('Informar')),
+        ]),
+      );
+    }
+
+    final (headline, color, icon) = switch (outlook.mood) {
+      OutlookMood.calm => ('Mês tranquilo, seguindo o plano', AppColors.success, Icons.sentiment_satisfied_alt_rounded),
+      OutlookMood.onTrack => ('Aperto de momento, mês no caminho', AppColors.primaryLight, Icons.trending_up_rounded),
+      OutlookMood.tight => ('Mês justo, mas dá para ajustar', AppColors.warning, Icons.tune_rounded),
+    };
+    final short = outlook.projectedEnd < 0 ? -outlook.projectedEnd : 0.0;
+    final extraDays = short > 0 ? (short / dailyMin).ceil() : 0;
+
+    final notes = <String>[
+      if (outlook.daysToCoverWeek > 0)
+        'A semana no negativo se resolve com ${outlook.daysToCoverWeek} dia${outlook.daysToCoverWeek > 1 ? 's' : ''} de trabalho.',
+      if (cashOnHand < 0 && outlook.expected > -cashOnHand)
+        'O caixa fica positivo de novo nos próximos dias de entrada.',
+      if (outlook.mood == OutlookMood.calm && outlook.projectedEnd > 0)
+        'Se o ritmo seguir, sobram ${fmt.format(outlook.projectedEnd)} no fim do mês além do guardado.',
+      if (extraDays > 0)
+        'Faltam ${fmt.format(short)}: segurar extras ou $extraDays dia${extraDays > 1 ? 's' : ''} acima do mínimo resolve.',
+      if (yearSaved > 0) 'Vocês já guardaram ${fmt.format(yearSaved)} no ano. Isso é progresso.',
+    ];
+
+    return Panel(
+      padding: const EdgeInsets.all(AppSpace.lg),
+      borderColor: color.withOpacity(0.3),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            IconTile(icon: icon, color: color, size: 34),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('ANÁLISE DO MÊS', style: AppText.label()),
+                Text(headline, style: AppText.body(size: 14, color: AppColors.textPrimary, weight: FontWeight.w600)),
+              ]),
+            ),
+          ]),
+          const SizedBox(height: 10),
+          InkWell(
+            onTap: onEditDailyMin,
+            borderRadius: BorderRadius.circular(AppRadius.control),
+            child: _OutlookLine('Mínimo do casal', '${fmt.format(dailyMin)}/dia', trailingIcon: Icons.edit_rounded),
+          ),
+          _OutlookLine(
+            'Ainda vai entrar (${outlook.workdaysLeft} dia${outlook.workdaysLeft == 1 ? '' : 's'} até ${DateFormat('dd/MM').format(monthEnd)})',
+            '+ ${fmt.format(outlook.expected)}',
+            color: AppColors.success,
+          ),
+          _OutlookLine('Em caixa hoje', fmt.format(cashOnHand)),
+          if (pendingFixed > 0) _OutlookLine('Contas fixas que faltam', '− ${fmt.format(pendingFixed)}'),
+          const Divider(height: 14),
+          _OutlookLine('Fechamento previsto', fmt.format(outlook.projectedEnd),
+              bold: true, color: outlook.projectedEnd >= 0 ? AppColors.success : AppColors.warning),
+          if (notes.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            for (final n in notes)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Icon(Icons.check_rounded, size: 14, color: color),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(child: Text(n, style: AppText.body(size: 12, color: AppColors.textSecondary))),
+                ]),
+              ),
+          ],
+          const SizedBox(height: 6),
+          Text('Estimativa com o mínimo por dia; o que entrar acima disso é folga.',
+              style: AppText.body(size: 10.5, color: AppColors.textMuted)),
+        ],
+      ),
+    );
+  }
+}
+
+class _OutlookLine extends StatelessWidget {
+  final String label;
+  final String value;
+  final bool bold;
+  final Color? color;
+  final IconData? trailingIcon;
+  const _OutlookLine(this.label, this.value, {this.bold = false, this.color, this.trailingIcon});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(children: [
+        Expanded(child: Text(label, style: AppText.body(size: 12.5, color: AppColors.textSecondary))),
+        Text(value,
+            style: AppText.figure(size: bold ? 15 : 13, color: color ?? AppColors.textPrimary)
+                .copyWith(fontWeight: bold ? FontWeight.w700 : null)),
+        if (trailingIcon != null) ...[
+          const SizedBox(width: 6),
+          Icon(trailingIcon, size: 13, color: AppColors.textMuted),
+        ],
+      ]),
     );
   }
 }

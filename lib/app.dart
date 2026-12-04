@@ -90,6 +90,7 @@ class _MultiSynkAppState extends ConsumerState<MultiSynkApp> with WidgetsBinding
     ref.read(shoppingProvider.notifier).load();
     ref.read(storeProvider.notifier).load();
     ref.read(reservePercentProvider.notifier).load();
+    ref.read(dailyMinProvider.notifier).load();
     ref.read(weekProvider.notifier).load();
     ref.read(savingsProvider.notifier).load();
   }

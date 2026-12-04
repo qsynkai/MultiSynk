@@ -100,6 +100,11 @@ Foque no que a pessoa NÃO pode esquecer. Seja direto e objetivo.''',
     required int weeksUntilMonthEnd,
     required List<Map<String, dynamic>> activeFixed,
     required double cardTotal,
+    double dailyMin = 0,
+    double cashOnHand = 0,
+    double expectedIncome = 0,
+    int workdaysLeft = 0,
+    double projectedEnd = 0,
   }) async {
     if (!_available) return 'Entre na sua conta (ícone de nuvem) para usar a IA.';
 
@@ -115,8 +120,8 @@ Foque no que a pessoa NÃO pode esquecer. Seja direto e objetivo.''',
             final dueSoon = daysUntilDue >= 0 && daysUntilDue <= 5;
             final applied = fe['applied'] as bool;
             return '  • ${fe['name']}: ${fmt.format(fe['amount'])} | vence dia ${fe['due_day']}'
-                '${dueSoon ? ' ⚠️ EM ${daysUntilDue} DIAS' : ''}'
-                ' | ${applied ? 'já lançada' : 'PENDENTE - não lançada ainda'}';
+                '${dueSoon ? ' (em $daysUntilDue dias)' : ''}'
+                ' | ${applied ? 'já lançada' : 'ainda não lançada'}';
           }).join('\n');
 
     final context = '''
@@ -142,6 +147,17 @@ $fixedLines
 • Disponível real (após fixas): ${fmt.format(monthIncome + pendingReceivables - monthExpenses - pendingFixed)}
 • Semanas até fim do mês: $weeksUntilMonthEnd
 • Pode gastar esta semana: ${fmt.format(weeklyBudget)}
+• Em caixa hoje: ${fmt.format(cashOnHand)}
+
+=== RITMO DO CASAL ===
+${dailyMin > 0 ? '''• O casal faz no mínimo ${fmt.format(dailyMin)} por dia de trabalho (segunda a sábado)
+• Dias de trabalho até o fim do mês: $workdaysLeft
+• Ainda deve entrar, no mínimo: ${fmt.format(expectedIncome)}
+• Fechamento previsto (caixa + o que vai entrar − fixas pendentes): ${fmt.format(projectedEnd)}''' : '• Mínimo diário não informado'}
+
+Importante: a renda é diária (Fiorino e Studio). "Pode gastar" e "em caixa" só contam o
+dinheiro que já entrou, então ficam negativos no começo da semana/mês e se recuperam
+com as próximas entradas. Isso é normal e esperado.
 ''';
 
     try {
@@ -152,12 +168,18 @@ $fixedLines
           'messages': [
             {
               'role': 'system',
-              'content': 'Você é um consultor financeiro pessoal para alguém com TDAH. '
-                  'Analise o contexto financeiro e dê uma análise objetiva e direta. '
-                  'Use linguagem simples, seja específico com valores. '
-                  'Destaque riscos reais (fixas não pagas, saldo negativo, cartão vencendo). '
-                  'Dê 2-3 ações concretas para os próximos dias. '
-                  'Máximo 5 parágrafos curtos. Não use markdown complexo, só texto.',
+              'content': 'Você é um consultor financeiro do casal, calmo e encorajador, que fala '
+                  'como um amigo que entende de dinheiro. O casal tem renda diária (Fiorino e Studio) '
+                  'e usa o app para se organizar e progredir. '
+                  'Comece pelo que está indo bem. Leia números negativos à luz do que ainda vai '
+                  'entrar no ritmo do casal (mínimo por dia × dias de trabalho restantes): se o '
+                  'fechamento previsto é positivo, diga com clareza que o mês está no caminho. '
+                  'Só trate algo como problema se continuar negativo mesmo com o que vai entrar, e '
+                  'mesmo assim proponha a saída (quantos dias de trabalho cobrem, que extra segurar). '
+                  'Nunca use tom de alarme, letras maiúsculas de alerta ou palavras como "crítico", '
+                  '"perigo" ou "urgente". Seja específico com valores e realista: não invente dinheiro. '
+                  'Termine com 2 ações simples para os próximos dias. '
+                  'Máximo 4 parágrafos curtos. Sem markdown, só texto.',
             },
             {
               'role': 'user',
