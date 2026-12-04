@@ -88,7 +88,8 @@ Foque no que a pessoa NÃO pode esquecer. Seja direto e objetivo.''',
     return tasks;
   }
 
-  static Future<String> analyzeFinancialContext({
+  /// The month's numbers as text, sent as the background of the finance conversation.
+  static String financialContext({
     required double monthIncome,
     required double fiorinoMonthAvailable,
     required double studioMonthProlabore,
@@ -105,9 +106,7 @@ Foque no que a pessoa NÃO pode esquecer. Seja direto e objetivo.''',
     double expectedIncome = 0,
     int workdaysLeft = 0,
     double projectedEnd = 0,
-  }) async {
-    if (!_available) return 'Entre na sua conta (ícone de nuvem) para usar a IA.';
-
+  }) {
     final fmt = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
     final now = DateTime.now();
     final monthName = DateFormat('MMMM', 'pt_BR').format(now);
@@ -159,7 +158,16 @@ Importante: a renda é diária (Fiorino e Studio). "Pode gastar" e "em caixa" s�
 dinheiro que já entrou, então ficam negativos no começo da semana/mês e se recuperam
 com as próximas entradas. Isso é normal e esperado.
 ''';
+    return context;
+  }
 
+  /// Conversation about the month. With no [turns] it opens with the analysis; afterwards
+  /// [turns] holds the exchange so far (analysis, questions and answers), oldest first, and
+  /// the last one is the user's new question. Returns the reply text.
+  static Future<String> financialChat(String context, List<({bool fromUser, String text})> turns) async {
+    if (!_available) return 'Entre na sua conta (ícone de nuvem) para usar a IA.';
+    // Long conversations keep only the latest exchanges (the numbers always go along).
+    final recent = turns.length > 12 ? turns.sublist(turns.length - 12) : turns;
     try {
       final data = await _chat({
           'model': _model,
@@ -178,20 +186,25 @@ com as próximas entradas. Isso é normal e esperado.
                   'mesmo assim proponha a saída (quantos dias de trabalho cobrem, que extra segurar). '
                   'Nunca use tom de alarme, letras maiúsculas de alerta ou palavras como "crítico", '
                   '"perigo" ou "urgente". Seja específico com valores e realista: não invente dinheiro. '
-                  'Termine com 2 ações simples para os próximos dias. '
-                  'Máximo 4 parágrafos curtos. Sem markdown, só texto.',
+                  'Na primeira resposta (a análise), termine com 2 ações simples para os próximos '
+                  'dias, em no máximo 4 parágrafos curtos. Depois disso o casal vai tirar dúvidas: '
+                  'responda direto ao que foi perguntado, em 1 a 3 parágrafos curtos, usando os '
+                  'números do contexto e fazendo as contas quando ajudar (ex.: "se gastar X hoje, '
+                  'quanto sobra?", "dá para pagar Y esta semana?"). Se faltar um dado, diga qual '
+                  'e responda com o que dá para saber. Sem markdown, só texto.',
             },
             {
               'role': 'user',
-              'content': 'Analise minha situação financeira atual:\n\n$context',
+              'content': 'Analise nossa situação financeira atual:\n\n$context',
             },
+            for (final t in recent) {'role': t.fromUser ? 'user' : 'assistant', 'content': t.text},
           ],
       });
 
       if (data != null) {
         return data['choices'][0]['message']['content'] as String;
       }
-      return 'Não foi possível gerar a análise. Tente novamente.';
+      return 'Não foi possível responder agora. Tente novamente.';
     } catch (_) {
       return 'Erro ao conectar com a IA. Verifique sua conexão.';
     }

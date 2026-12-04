@@ -750,18 +750,24 @@ class _AiAnalysisSheet extends StatefulWidget {
 }
 
 class _AiAnalysisSheetState extends State<_AiAnalysisSheet> {
-  String? _analysis;
+  /// The conversation: the analysis first, then questions and answers.
+  final List<({bool fromUser, String text})> _turns = [];
+  final _input = TextEditingController();
+  final _scroll = ScrollController();
+  late final String _context;
   bool _loading = true;
+
+  static const _suggestions = [
+    'Se eu gastar R\$ 100 hoje, como fica a semana?',
+    'Dá para pagar todas as fixas este mês?',
+    'Quanto dá para guardar até o fim do mês?',
+    'O que posso cortar esta semana?',
+  ];
 
   @override
   void initState() {
     super.initState();
-    _analyze();
-  }
-
-  Future<void> _analyze() async {
-    setState(() { _loading = true; _analysis = null; });
-    final result = await AiService.analyzeFinancialContext(
+    _context = AiService.financialContext(
       monthIncome: widget.monthIncome,
       fiorinoMonthAvailable: widget.fiorinoMonthAvailable,
       studioMonthProlabore: widget.studioMonthProlabore,
@@ -779,101 +785,187 @@ class _AiAnalysisSheetState extends State<_AiAnalysisSheet> {
       workdaysLeft: widget.outlook.workdaysLeft,
       projectedEnd: widget.outlook.projectedEnd,
     );
-    if (mounted) setState(() { _analysis = result; _loading = false; });
+    _ask();
+  }
+
+  @override
+  void dispose() {
+    _input.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// Sends [question] (or, with none, asks for the opening analysis).
+  Future<void> _ask([String? question]) async {
+    final q = question?.trim();
+    if (q != null && q.isEmpty) return;
+    setState(() {
+      if (q == null) _turns.clear();
+      if (q != null) _turns.add((fromUser: true, text: q));
+      _loading = true;
+    });
+    _input.clear();
+    _toBottom();
+    final reply = await AiService.financialChat(_context, List.of(_turns));
+    if (!mounted) return;
+    setState(() {
+      _turns.add((fromUser: false, text: reply.trim()));
+      _loading = false;
+    });
+    _toBottom();
+  }
+
+  void _toBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scroll.hasClients) {
+        _scroll.animateTo(_scroll.position.maxScrollExtent,
+            duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(top: 60),
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SizedBox(height: 12),
-          Container(
-            width: 36, height: 4,
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.15),
-              borderRadius: BorderRadius.circular(4),
+    final asked = _turns.any((t) => t.fromUser);
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: Container(
+        margin: const EdgeInsets.only(top: 60),
+        constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.88),
+        decoration: const BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 12),
+            Container(
+              width: 36, height: 4,
+              decoration: BoxDecoration(color: Colors.white.withOpacity(0.15), borderRadius: BorderRadius.circular(4)),
             ),
-          ),
-          const SizedBox(height: 20),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Row(
-              children: [
-                Container(
-                  width: 36, height: 36,
-                  decoration: BoxDecoration(
-                    color: AppColors.primary.withOpacity(0.15),
-                    borderRadius: BorderRadius.circular(10),
+            const SizedBox(height: 16),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Row(
+                children: [
+                  Container(
+                    width: 36, height: 36,
+                    decoration: BoxDecoration(color: AppColors.primary.withOpacity(0.15), borderRadius: BorderRadius.circular(10)),
+                    child: const Icon(Icons.auto_awesome_rounded, color: AppColors.primary, size: 18),
                   ),
-                  child: const Icon(Icons.auto_awesome_rounded, color: AppColors.primary, size: 18),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Conversa com a IA', style: AppText.title(size: 17)),
-                      const Text('Leitura do mês, no ritmo de vocês', style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
-                    ],
-                  ),
-                ),
-                if (!_loading)
-                  GestureDetector(
-                    onTap: _analyze,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: AppColors.primary.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Row(
-                        children: [
-                          Icon(Icons.refresh_rounded, color: AppColors.primary, size: 14),
-                          SizedBox(width: 4),
-                          Text('Atualizar', style: TextStyle(color: AppColors.primary, fontSize: 12)),
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          Container(height: 0.5, color: Colors.white.withOpacity(0.08)),
-          Flexible(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
-              child: _loading
-                  ? Column(
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const SizedBox(height: 40),
-                        const CircularProgressIndicator(color: AppColors.primary, strokeWidth: 2),
-                        const SizedBox(height: 16),
-                        Text(
-                          'Analisando sua situação financeira...',
-                          style: TextStyle(color: AppColors.textSecondary, fontSize: 14),
-                        ),
-                        const SizedBox(height: 40),
+                        Text('Conversa com a IA', style: AppText.title(size: 17)),
+                        const Text('Pergunte sobre o mês, no ritmo de vocês', style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
                       ],
-                    )
-                  : Text(
-                      _analysis ?? '',
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 14,
-                        height: 1.65,
+                    ),
+                  ),
+                  if (!_loading)
+                    TextButton.icon(
+                      onPressed: () => _ask(),
+                      icon: const Icon(Icons.refresh_rounded, size: 16),
+                      label: const Text('Recomeçar'),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            Container(height: 0.5, color: Colors.white.withOpacity(0.08)),
+            Flexible(
+              child: ListView(
+                controller: _scroll,
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+                children: [
+                  for (final t in _turns) _ChatBubble(text: t.text, fromUser: t.fromUser),
+                  if (_loading)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Row(children: [
+                        const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: AppColors.primary, strokeWidth: 2)),
+                        const SizedBox(width: 10),
+                        Text(_turns.isEmpty ? 'Lendo o mês de vocês...' : 'Pensando...',
+                            style: const TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+                      ]),
+                    ),
+                  if (!_loading && !asked && _turns.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text('Pergunte algo, por exemplo:', style: AppText.body(size: 12, color: AppColors.textMuted)),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final q in _suggestions)
+                          ActionChip(
+                            label: Text(q, style: const TextStyle(fontSize: 12)),
+                            onPressed: () => _ask(q),
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            Container(height: 0.5, color: Colors.white.withOpacity(0.08)),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _input,
+                        enabled: !_loading,
+                        minLines: 1,
+                        maxLines: 4,
+                        textInputAction: TextInputAction.send,
+                        onSubmitted: _ask,
+                        decoration: const InputDecoration(hintText: 'Tire uma dúvida sobre o mês...', isDense: true),
                       ),
                     ),
+                    const SizedBox(width: 6),
+                    IconButton.filled(
+                      onPressed: _loading ? null : () => _ask(_input.text),
+                      icon: const Icon(Icons.send_rounded, size: 18),
+                    ),
+                  ],
+                ),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ChatBubble extends StatelessWidget {
+  final String text;
+  final bool fromUser;
+  const _ChatBubble({required this.text, required this.fromUser});
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: fromUser ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * (fromUser ? 0.78 : 0.92)),
+        decoration: BoxDecoration(
+          color: fromUser ? AppColors.primary.withOpacity(0.18) : AppColors.surfaceLight,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: SelectableText(
+          text,
+          style: TextStyle(color: AppColors.textPrimary, fontSize: fromUser ? 13.5 : 14, height: 1.55),
+        ),
       ),
     );
   }
