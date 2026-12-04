@@ -104,7 +104,7 @@ Valores do mês corrente, calculados pelo app. Use somente estes números.
 ${dailyMin > 0 ? '''- Mínimo do casal por dia de trabalho (seg–sáb): ${_m(dailyMin)}
 - Dias de trabalho restantes no mês: ${outlook.workdaysLeft}
 - Ainda deve entrar, no mínimo: ${_m(outlook.expected)}
-- Fechamento previsto (caixa + o que vai entrar − fixas a pagar): ${_m(outlook.projectedEnd)}''' : '- Mínimo diário do casal: não informado (não projete entradas futuras)'}
+- Fechamento previsto (caixa + o que vai entrar − fixas a pagar da Casa − fixas do Studio/Loja ainda não lançadas; as da Fiorino já saíram do caixa): ${_m(outlook.projectedEnd)}''' : '- Mínimo diário do casal: não informado (não projete entradas futuras)'}
 
 === CASA (contas pessoais) ===
 - Receitas lançadas na Casa: ${_m(casaIncome)}

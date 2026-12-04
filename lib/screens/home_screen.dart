@@ -222,11 +222,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final yearSaved = closed.fold(0.0, (s, m) => s + m.leftover) + budget.reserve;
     final dailyMin = ref.watch(dailyMinProvider);
     final cashOnHand = budget.monthIncome - budget.spentToDate - ref.watch(savingsDueProvider).transferred;
+    // Fixas por bloco para a previsão. Casa: as que faltam pagar. Fiorino: já saem inteiras
+    // da renda que vai para a casa (logo, do caixa). Studio e Loja: só contam no caixa quando
+    // lançadas como gasto no Studio; as que ainda não foram lançadas entram aqui.
+    final studioEntryIds = {for (final e in [...studio.entries, ...studio.storeExpenses]) e.id};
+    final studioFixedOpen = fixedState.studioExpenses
+        .where((fe) => !studioEntryIds.contains(fixedExpenseTransactionId(fe.id, now)))
+        .fold(0.0, (s, fe) => s + fe.amount);
+    final paidNow = fixedState.paidIds(now.year, now.month);
+    final fiorinoFixedOpen = fixedState.fiorinoExpenses.where((fe) => !paidNow.contains(fe.id)).fold(0.0, (s, fe) => s + fe.amount);
     final outlook = monthOutlook(
       now: now,
       dailyMin: dailyMin,
       cashOnHand: cashOnHand,
-      pendingFixed: budget.pendingFixed,
+      pendingFixed: budget.pendingFixed + studioFixedOpen,
       weeklyBudget: budget.weeklyBudget,
       launchedToday: fiorino.todayEntry != null || studio.hasTodayRevenue,
     );
@@ -414,7 +423,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 child: _MonthOutlookCard(
                   outlook: outlook,
                   dailyMin: dailyMin,
-                  pendingFixed: budget.pendingFixed,
+                  casaFixed: budget.pendingFixed,
+                  studioFixed: studioFixedOpen,
+                  fiorinoFixed: fiorinoFixedOpen,
                   cashOnHand: cashOnHand,
                   yearSaved: yearSaved,
                   now: now,
@@ -1616,7 +1627,9 @@ class _LaunchWeek extends ConsumerWidget {
 class _MonthOutlookCard extends StatelessWidget {
   final MonthOutlook outlook;
   final double dailyMin;
-  final double pendingFixed;
+  final double casaFixed; // a pagar, sai da previsão
+  final double studioFixed; // do Studio e da Loja ainda não lançadas, sai da previsão
+  final double fiorinoFixed; // a pagar, já descontadas do caixa
   final double cashOnHand;
   final double yearSaved;
   final DateTime now;
@@ -1626,7 +1639,9 @@ class _MonthOutlookCard extends StatelessWidget {
   const _MonthOutlookCard({
     required this.outlook,
     required this.dailyMin,
-    required this.pendingFixed,
+    required this.casaFixed,
+    required this.studioFixed,
+    required this.fiorinoFixed,
     required this.cashOnHand,
     required this.yearSaved,
     required this.now,
@@ -1704,7 +1719,14 @@ class _MonthOutlookCard extends StatelessWidget {
             color: AppColors.success,
           ),
           _OutlookLine('Em caixa hoje', fmt.format(cashOnHand)),
-          if (pendingFixed > 0) _OutlookLine('Contas fixas que faltam', '− ${fmt.format(pendingFixed)}'),
+          if (casaFixed > 0 || studioFixed > 0 || fiorinoFixed > 0) ...[
+            const SizedBox(height: 4),
+            Text('CONTAS FIXAS QUE FALTAM', style: AppText.label()),
+            if (casaFixed > 0) _OutlookLine('   Casa', '− ${fmt.format(casaFixed)}'),
+            if (studioFixed > 0) _OutlookLine('   Studio e Loja', '− ${fmt.format(studioFixed)}'),
+            if (fiorinoFixed > 0)
+              _OutlookLine('   Fiorino (já saiu do caixa)', fmt.format(fiorinoFixed), color: AppColors.textMuted),
+          ],
           const Divider(height: 14),
           _OutlookLine('Fechamento previsto', fmt.format(outlook.projectedEnd),
               bold: true, color: outlook.projectedEnd >= 0 ? AppColors.success : AppColors.warning),
