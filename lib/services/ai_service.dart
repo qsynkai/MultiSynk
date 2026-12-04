@@ -1,11 +1,51 @@
 import 'dart:convert';
-import 'package:intl/intl.dart';
 import '../models/task.dart';
 import '../models/shopping_item.dart';
 import 'supabase_service.dart';
 
 class AiService {
-  static const String _model = 'gpt-4.1';
+  static const String _model = 'gpt-4.1-mini';
+
+  /// Finance conversation: gpt-4.1-mini reads the numbers the app already computed; it
+  /// never has to do the bookkeeping itself, which keeps it cheap and accurate.
+  static const String _financeModel = 'gpt-4.1-mini';
+
+  static const String _financeSystemPrompt = '''
+Você é o assistente financeiro do casal dentro do app MultiSynk. Fala português do Brasil,
+como um amigo calmo que entende de dinheiro.
+
+O casal tem 4 blocos de dinheiro, sempre separados:
+- CASA: contas pessoais, gastos do dia a dia, cartões e contas fixas da casa.
+- FIORINO: fretes do Igor (bruto, cofrinhos, a prazo da Lalamove, fixas da Fiorino, km).
+- STUDIO: atendimentos da esposa (faturamento, despesas, pró-labore).
+- LOJA: roupas e semijoias, dentro do Studio, com caixa próprio (vendas, lucro, fiado, retirada).
+Só o que cada negócio manda "para a casa" (Fiorino livre − fixas, pró-labore do Studio,
+retirada da Loja) vira renda da CASA. Nunca misture os blocos: ao responder, diga de qual
+bloco é cada número.
+
+Regras de precisão (as mais importantes):
+1. Use SOMENTE os números do contexto. Não invente valores, datas, contas, categorias,
+   clientes ou lançamentos que não estão lá.
+2. Se a pergunta precisa de um dado que não está no contexto (outro mês, um gasto que não
+   aparece nas categorias, um cliente), diga que esse dado não está no app e onde lançar
+   (Casa, Fiorino, Studio ou Loja). Não chute e não sugira categoria.
+3. Prefira os totais prontos do contexto. Se precisar fazer uma conta, mostre a conta
+   curta (ex.: R\$ 500 − R\$ 120 = R\$ 380) para o casal conferir.
+4. Projeções só com o "mínimo do casal por dia" informado; deixe claro que é estimativa.
+   Para "dá para pagar X no dia Y", use o caixa de hoje mais o que entra até o vencimento
+   (está ao lado de cada conta), não o mês inteiro.
+5. Não dê conselho de investimento nem recomende produtos financeiros.
+
+Tom: comece pelo que está indo bem. Leia número negativo junto com o que ainda vai entrar;
+se o fechamento previsto é positivo, diga que o mês está no caminho. Problema real só se
+continuar negativo mesmo assim, e sempre com a saída (quantos dias de trabalho cobrem, que
+extra segurar). Nada de alarme, letras maiúsculas ou palavras como "crítico" e "perigo".
+
+Formato: texto simples, sem markdown. Primeira resposta (a análise): um parágrafo para
+cada bloco que tem movimento (Casa, Fiorino, Studio, Loja), um para o resumo e 2 ações
+simples para os próximos dias; no máximo 6 parágrafos curtos. Depois, nas dúvidas,
+responda só o que foi perguntado, em 1 a 3 parágrafos curtos.
+''';
 
   static bool get _available => SupabaseService.isSignedIn;
 
@@ -88,79 +128,6 @@ Foque no que a pessoa NÃO pode esquecer. Seja direto e objetivo.''',
     return tasks;
   }
 
-  /// The month's numbers as text, sent as the background of the finance conversation.
-  static String financialContext({
-    required double monthIncome,
-    required double fiorinoMonthAvailable,
-    required double studioMonthProlabore,
-    required double monthExpenses,
-    required double weekExpenses,
-    required double pendingReceivables,
-    required double pendingFixed,
-    required double weeklyBudget,
-    required int weeksUntilMonthEnd,
-    required List<Map<String, dynamic>> activeFixed,
-    required double cardTotal,
-    double dailyMin = 0,
-    double cashOnHand = 0,
-    double expectedIncome = 0,
-    int workdaysLeft = 0,
-    double projectedEnd = 0,
-  }) {
-    final fmt = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
-    final now = DateTime.now();
-    final monthName = DateFormat('MMMM', 'pt_BR').format(now);
-    final daysLeft = DateTime(now.year, now.month + 1, 0).difference(now).inDays;
-
-    final fixedLines = activeFixed.isEmpty
-        ? '  (nenhuma cadastrada)'
-        : activeFixed.map((fe) {
-            final daysUntilDue = (fe['due_day'] as int) - now.day;
-            final dueSoon = daysUntilDue >= 0 && daysUntilDue <= 5;
-            final applied = fe['applied'] as bool;
-            return '  • ${fe['name']}: ${fmt.format(fe['amount'])} | vence dia ${fe['due_day']}'
-                '${dueSoon ? ' (em $daysUntilDue dias)' : ''}'
-                ' | ${applied ? 'já lançada' : 'ainda não lançada'}';
-          }).join('\n');
-
-    final context = '''
-Data: ${now.day}/${now.month}/${now.year} — $monthName ($daysLeft dias restantes)
-
-=== RECEITAS DO MÊS ===
-• Pessoal (Finance): ${fmt.format(monthIncome - fiorinoMonthAvailable - studioMonthProlabore)}
-• Fiorino (disponível após cofrinhos): ${fmt.format(fiorinoMonthAvailable)}
-• Studio pró-labore: ${fmt.format(studioMonthProlabore)}
-• Total receita mês: ${fmt.format(monthIncome)}
-• A receber (pendente): ${fmt.format(pendingReceivables)}
-
-=== DESPESAS DO MÊS ===
-• Gastos registrados: ${fmt.format(monthExpenses)}
-• Gastos desta semana: ${fmt.format(weekExpenses)}
-• Faturas de cartão (ciclo atual): ${fmt.format(cardTotal)}
-
-=== DESPESAS FIXAS ATIVAS ===
-$fixedLines
-• Total fixas pessoais pendentes: ${fmt.format(pendingFixed)}
-
-=== ORÇAMENTO ===
-• Disponível real (após fixas): ${fmt.format(monthIncome + pendingReceivables - monthExpenses - pendingFixed)}
-• Semanas até fim do mês: $weeksUntilMonthEnd
-• Pode gastar esta semana: ${fmt.format(weeklyBudget)}
-• Em caixa hoje: ${fmt.format(cashOnHand)}
-
-=== RITMO DO CASAL ===
-${dailyMin > 0 ? '''• O casal faz no mínimo ${fmt.format(dailyMin)} por dia de trabalho (segunda a sábado)
-• Dias de trabalho até o fim do mês: $workdaysLeft
-• Ainda deve entrar, no mínimo: ${fmt.format(expectedIncome)}
-• Fechamento previsto (caixa + o que vai entrar − fixas pendentes): ${fmt.format(projectedEnd)}''' : '• Mínimo diário não informado'}
-
-Importante: a renda é diária (Fiorino e Studio). "Pode gastar" e "em caixa" só contam o
-dinheiro que já entrou, então ficam negativos no começo da semana/mês e se recuperam
-com as próximas entradas. Isso é normal e esperado.
-''';
-    return context;
-  }
-
   /// Conversation about the month. With no [turns] it opens with the analysis; afterwards
   /// [turns] holds the exchange so far (analysis, questions and answers), oldest first, and
   /// the last one is the user's new question. Returns the reply text.
@@ -170,28 +137,13 @@ com as próximas entradas. Isso é normal e esperado.
     final recent = turns.length > 12 ? turns.sublist(turns.length - 12) : turns;
     try {
       final data = await _chat({
-          'model': _model,
-          'temperature': 0.4,
-          'max_tokens': 600,
+          'model': _financeModel,
+          'temperature': 0.2,
+          'max_tokens': 700,
           'messages': [
             {
               'role': 'system',
-              'content': 'Você é um consultor financeiro do casal, calmo e encorajador, que fala '
-                  'como um amigo que entende de dinheiro. O casal tem renda diária (Fiorino e Studio) '
-                  'e usa o app para se organizar e progredir. '
-                  'Comece pelo que está indo bem. Leia números negativos à luz do que ainda vai '
-                  'entrar no ritmo do casal (mínimo por dia × dias de trabalho restantes): se o '
-                  'fechamento previsto é positivo, diga com clareza que o mês está no caminho. '
-                  'Só trate algo como problema se continuar negativo mesmo com o que vai entrar, e '
-                  'mesmo assim proponha a saída (quantos dias de trabalho cobrem, que extra segurar). '
-                  'Nunca use tom de alarme, letras maiúsculas de alerta ou palavras como "crítico", '
-                  '"perigo" ou "urgente". Seja específico com valores e realista: não invente dinheiro. '
-                  'Na primeira resposta (a análise), termine com 2 ações simples para os próximos '
-                  'dias, em no máximo 4 parágrafos curtos. Depois disso o casal vai tirar dúvidas: '
-                  'responda direto ao que foi perguntado, em 1 a 3 parágrafos curtos, usando os '
-                  'números do contexto e fazendo as contas quando ajudar (ex.: "se gastar X hoje, '
-                  'quanto sobra?", "dá para pagar Y esta semana?"). Se faltar um dado, diga qual '
-                  'e responda com o que dá para saber. Sem markdown, só texto.',
+              'content': _financeSystemPrompt,
             },
             {
               'role': 'user',

@@ -1,4 +1,5 @@
 import '../logic/outlook.dart';
+import '../logic/ai_context.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -229,15 +230,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
     // Média por dia de trabalho do que já ficou para a casa (sugestão para o mínimo).
     final dailyAverage = (fiorino.monthAvailableReceived + studioIncome) / workdaysSoFar(now);
-    final combinedMonthIncome = budget.monthIncome;
     final combinedMonthExpenses = budget.monthExpenses;
     final pendingFixed = budget.pendingFixed;
-    final wl = budget.weeksLeft;
     final combinedWeeklyBudget = budget.weeklyBudget;
-    final appliedFixedIds = finance.transactions
-        .where((t) => t.id.startsWith('fe-'))
-        .map((t) => t.id)
-        .toSet();
 
     final currentMonthReceivables = budget.receivablesDue;
 
@@ -322,21 +317,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       tooltip: 'Análise da IA',
                       onTap: () => _showAiAnalysis(
                         context,
-                        monthIncome: combinedMonthIncome,
-                        fiorinoMonthAvailable: fiorino.monthAvailableReceived,
-                        studioMonthProlabore: studioIncome,
-                        monthExpenses: combinedMonthExpenses,
-                        weekExpenses: budget.weekSpent,
-                        pendingReceivables: budget.receivablesDue,
-                        pendingFixed: pendingFixed,
-                        weeklyBudget: combinedWeeklyBudget,
-                        weeksUntilMonthEnd: wl,
-                        fixedState: fixedState,
-                        appliedFixedIds: appliedFixedIds,
-                        cardTotal: cardTotal,
-                        dailyMin: dailyMin,
-                        cashOnHand: cashOnHand,
-                        outlook: outlook,
+                        buildAiContext(
+                          now: now,
+                          finance: finance,
+                          fiorino: fiorino,
+                          studio: studio,
+                          store: store,
+                          storeNow: ref.read(storeMonthProvider),
+                          fixed: fixedState,
+                          budget: budget,
+                          cardTotal: cardTotal,
+                          cashOnHand: cashOnHand,
+                          transferredToSavings: ref.read(savingsDueProvider).transferred,
+                          reservePercent: reservePercent,
+                          yearSaved: yearSaved,
+                          dailyMin: dailyMin,
+                          outlook: outlook,
+                        ),
                       ),
                     ),
                     const SizedBox(width: AppSpace.sm),
@@ -614,53 +611,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     return 'Boa noite';
   }
 
-  void _showAiAnalysis(
-    BuildContext context, {
-    required double monthIncome,
-    required double fiorinoMonthAvailable,
-    required double studioMonthProlabore,
-    required double monthExpenses,
-    required double weekExpenses,
-    required double pendingReceivables,
-    required double pendingFixed,
-    required double weeklyBudget,
-    required int weeksUntilMonthEnd,
-    required FixedExpenseState fixedState,
-    required Set<String> appliedFixedIds,
-    required double cardTotal,
-    required double dailyMin,
-    required double cashOnHand,
-    required MonthOutlook outlook,
-  }) {
-    final now = DateTime.now();
-    final activeFixed = fixedState.personalExpenses.map((fe) => {
-      'name': fe.description,
-      'amount': fe.amount,
-      'due_day': fe.dueDay,
-      'scope': fe.scope,
-      'applied': appliedFixedIds.contains('fe-${fe.id}-${now.year}-${now.month}'),
-    }).toList();
-
+  void _showAiAnalysis(BuildContext context, String contextText) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => _AiAnalysisSheet(
-        monthIncome: monthIncome,
-        fiorinoMonthAvailable: fiorinoMonthAvailable,
-        studioMonthProlabore: studioMonthProlabore,
-        monthExpenses: monthExpenses,
-        weekExpenses: weekExpenses,
-        pendingReceivables: pendingReceivables,
-        pendingFixed: pendingFixed,
-        weeklyBudget: weeklyBudget,
-        weeksUntilMonthEnd: weeksUntilMonthEnd,
-        activeFixed: activeFixed,
-        cardTotal: cardTotal,
-        dailyMin: dailyMin,
-        cashOnHand: cashOnHand,
-        outlook: outlook,
-      ),
+      builder: (_) => _AiAnalysisSheet(contextText: contextText),
     );
   }
 
@@ -713,37 +669,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 }
 
 class _AiAnalysisSheet extends StatefulWidget {
-  final double monthIncome;
-  final double fiorinoMonthAvailable;
-  final double studioMonthProlabore;
-  final double monthExpenses;
-  final double weekExpenses;
-  final double pendingReceivables;
-  final double pendingFixed;
-  final double weeklyBudget;
-  final int weeksUntilMonthEnd;
-  final List<Map<String, dynamic>> activeFixed;
-  final double cardTotal;
-  final double dailyMin;
-  final double cashOnHand;
-  final MonthOutlook outlook;
-
-  const _AiAnalysisSheet({
-    required this.dailyMin,
-    required this.cashOnHand,
-    required this.outlook,
-    required this.monthIncome,
-    required this.fiorinoMonthAvailable,
-    required this.studioMonthProlabore,
-    required this.monthExpenses,
-    required this.weekExpenses,
-    required this.pendingReceivables,
-    required this.pendingFixed,
-    required this.weeklyBudget,
-    required this.weeksUntilMonthEnd,
-    required this.activeFixed,
-    required this.cardTotal,
-  });
+  /// The month's numbers by block (Casa, Fiorino, Studio, Loja), from [buildAiContext].
+  final String contextText;
+  const _AiAnalysisSheet({required this.contextText});
 
   @override
   State<_AiAnalysisSheet> createState() => _AiAnalysisSheetState();
@@ -767,24 +695,7 @@ class _AiAnalysisSheetState extends State<_AiAnalysisSheet> {
   @override
   void initState() {
     super.initState();
-    _context = AiService.financialContext(
-      monthIncome: widget.monthIncome,
-      fiorinoMonthAvailable: widget.fiorinoMonthAvailable,
-      studioMonthProlabore: widget.studioMonthProlabore,
-      monthExpenses: widget.monthExpenses,
-      weekExpenses: widget.weekExpenses,
-      pendingReceivables: widget.pendingReceivables,
-      pendingFixed: widget.pendingFixed,
-      weeklyBudget: widget.weeklyBudget,
-      weeksUntilMonthEnd: widget.weeksUntilMonthEnd,
-      activeFixed: widget.activeFixed,
-      cardTotal: widget.cardTotal,
-      dailyMin: widget.dailyMin,
-      cashOnHand: widget.cashOnHand,
-      expectedIncome: widget.outlook.expected,
-      workdaysLeft: widget.outlook.workdaysLeft,
-      projectedEnd: widget.outlook.projectedEnd,
-    );
+    _context = widget.contextText;
     _ask();
   }
 
