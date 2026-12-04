@@ -37,6 +37,21 @@ void main() {
     expect(o.mood, OutlookMood.calm);
   });
 
+  test('active cofrinhos are taken out of what is still to come', () {
+    final o = monthOutlook(
+      now: DateTime(2026, 12, 4, 10),
+      dailyMin: 500,
+      cashOnHand: 0,
+      pendingFixed: 0,
+      weeklyBudget: -600,
+      launchedToday: false,
+      netShare: 0.6,
+    );
+    expect(o.grossExpected, 12000);
+    expect(o.expected, 7200);
+    expect(o.daysToCoverWeek, 2); // 600 / (500 × 0.6)
+  });
+
   test('without a daily minimum nothing is projected', () {
     final o = monthOutlook(
       now: DateTime(2026, 12, 4),

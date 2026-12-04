@@ -231,7 +231,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         .fold(0.0, (s, fe) => s + fe.amount);
     final paidNow = fixedState.paidIds(now.year, now.month);
     final fiorinoFixedOpen = fixedState.fiorinoExpenses.where((fe) => !paidNow.contains(fe.id)).fold(0.0, (s, fe) => s + fe.amount);
+    // Cofrinhos ligados: só a parte livre do mínimo chega à casa. Pesa Fiorino e Studio pelo
+    // que cada um faturou no mês (meio a meio enquanto não há lançamentos).
+    final fioGross = fiorino.monthEarned, studioGross = studio.monthRevenue;
+    final fioWeight = fioGross + studioGross > 0 ? fioGross / (fioGross + studioGross) : 0.5;
+    final netShare = fioWeight * fiorino.config.availablePercent + (1 - fioWeight) * studio.config.availablePercent;
     final outlook = monthOutlook(
+      netShare: netShare,
       now: now,
       dailyMin: dailyMin,
       cashOnHand: cashOnHand,
@@ -1718,6 +1724,11 @@ class _MonthOutlookCard extends StatelessWidget {
             '+ ${fmt.format(outlook.expected)}',
             color: AppColors.success,
           ),
+          if (outlook.netShare < 0.999 && outlook.grossExpected > 0)
+            Text(
+              '   ${fmt.format(outlook.grossExpected)} brutos − cofrinhos (${((1 - outlook.netShare) * 100).round()}%)',
+              style: AppText.body(size: 11, color: AppColors.textMuted),
+            ),
           _OutlookLine('Em caixa hoje', fmt.format(cashOnHand)),
           if (casaFixed > 0 || studioFixed > 0 || fiorinoFixed > 0) ...[
             const SizedBox(height: 4),

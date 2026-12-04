@@ -103,7 +103,7 @@ Valores do mês corrente, calculados pelo app. Use somente estes números.
 - Guardado no ano até agora: ${_m(yearSaved)}
 ${dailyMin > 0 ? '''- Mínimo do casal por dia de trabalho (seg–sáb): ${_m(dailyMin)}
 - Dias de trabalho restantes no mês: ${outlook.workdaysLeft}
-- Ainda deve entrar, no mínimo: ${_m(outlook.expected)}
+- Ainda deve entrar, no mínimo: ${_m(outlook.expected)}${outlook.netShare < 0.999 ? ' (já sem os cofrinhos: ${_m(outlook.grossExpected)} brutos, ${((1 - outlook.netShare) * 100).round()}% ficam nos cofrinhos)' : ' (cofrinhos desligados: o bruto vai todo para a casa)'}
 - Fechamento previsto (caixa + o que vai entrar − fixas a pagar da Casa − fixas do Studio/Loja ainda não lançadas; as da Fiorino já saíram do caixa): ${_m(outlook.projectedEnd)}''' : '- Mínimo diário do casal: não informado (não projete entradas futuras)'}
 
 === CASA (contas pessoais) ===

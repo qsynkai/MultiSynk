@@ -28,8 +28,14 @@ class MonthOutlook {
   /// Working days still ahead (today counts while nothing was launched today).
   final int workdaysLeft;
 
-  /// What the couple's daily minimum still brings in this month.
+  /// What the couple's daily minimum still brings in this month, after the cofrinhos.
   final double expected;
+
+  /// Same, before the cofrinhos (the minimum as typed × working days).
+  final double grossExpected;
+
+  /// Share of the gross that reaches the house (1 = cofrinhos off).
+  final double netShare;
 
   /// Cash on hand + expected − fixed bills still to pay.
   final double projectedEnd;
@@ -42,6 +48,8 @@ class MonthOutlook {
   const MonthOutlook({
     required this.workdaysLeft,
     required this.expected,
+    this.grossExpected = 0,
+    this.netShare = 1,
     required this.projectedEnd,
     required this.daysToCoverWeek,
     required this.mood,
@@ -55,12 +63,16 @@ MonthOutlook monthOutlook({
   required double pendingFixed,
   required double weeklyBudget,
   required bool launchedToday,
+  double netShare = 1,
 }) {
+  final share = netShare.clamp(0.0, 1.0);
   final from = launchedToday ? DateTime(now.year, now.month, now.day + 1) : now;
   final days = from.month != now.month ? 0 : workdaysUntilMonthEnd(from);
-  final expected = dailyMin > 0 ? dailyMin * days : 0.0;
+  final gross = dailyMin > 0 ? dailyMin * days : 0.0;
+  final expected = gross * share;
   final projected = cashOnHand + expected - pendingFixed;
-  final cover = weeklyBudget < 0 && dailyMin > 0 ? (weeklyBudget.abs() / dailyMin).ceil() : 0;
+  final perDay = dailyMin * share;
+  final cover = weeklyBudget < 0 && perDay > 0 ? (weeklyBudget.abs() / perDay).ceil() : 0;
   final mood = projected < 0
       ? OutlookMood.tight
       : (weeklyBudget < 0 || cashOnHand < 0)
@@ -69,6 +81,8 @@ MonthOutlook monthOutlook({
   return MonthOutlook(
     workdaysLeft: days,
     expected: (expected * 100).round() / 100,
+    grossExpected: (gross * 100).round() / 100,
+    netShare: share.toDouble(),
     projectedEnd: (projected * 100).round() / 100,
     daysToCoverWeek: math.max(0, cover),
     mood: mood,
