@@ -109,7 +109,7 @@ BudgetSnapshot computeBudget({
   final cardById = {for (final c in cards) c.id: c};
   bool billPaid(String cardId, DateTime billMonth) => billPayments.any(
       (p) => p.cardId == cardId && p.year == billMonth.year && p.month == billMonth.month);
-  var pendingCards = 0.0;
+  final openBills = <String, double>{};
   final endOfToday = today.add(const Duration(days: 1));
   final monthStart = DateTime(now.year, now.month, 1);
   final nextMonthStart = DateTime(now.year, now.month + 1, 1);
@@ -132,16 +132,15 @@ BudgetSnapshot computeBudget({
       final value = isCardRefund(t) ? -t.amount : t.amount;
       // Last month's bill still unpaid: overdue, so it is still owed now.
       final lastMonth = DateTime(now.year, now.month - 1);
-      if (_inMonth(billMonth, lastMonth) && !billPaid(card.id, billMonth)) {
-        pendingCards += value;
-        continue;
-      }
-      if (!_inMonth(billMonth, now)) continue;
-      if (billPaid(card.id, billMonth)) {
+      final overdue = _inMonth(billMonth, lastMonth) && !billPaid(card.id, billMonth);
+      if (!overdue && !_inMonth(billMonth, now)) continue;
+      if (!overdue && billPaid(card.id, billMonth)) {
         monthExpenses += value;
         spentToDate += value;
       } else {
-        pendingCards += value;
+        // Summed per bill: a bill that is only a refund/credit is nothing to pay.
+        final key = '${card.id}-${billMonth.year}-${billMonth.month}';
+        openBills[key] = (openBills[key] ?? 0) + value;
       }
       continue;
     }
@@ -159,6 +158,8 @@ BudgetSnapshot computeBudget({
       if (!t.date.isBefore(spendFrom) && t.date.isBefore(endOfToday)) weekSpent += t.amount;
     }
   }
+
+  final pendingCards = openBills.values.fold(0.0, (s, v) => s + (v > 0 ? v : 0));
 
   // Receivables still to come in this month (and, for the current month, overdue ones).
   final receivablesDue = receivables
@@ -191,7 +192,7 @@ BudgetSnapshot computeBudget({
     receivablesDue: roundCents(receivablesDue),
     monthExpenses: roundCents(monthExpenses),
     pendingFixed: roundCents(pendingFixed),
-    pendingCards: roundCents(pendingCards > 0 ? pendingCards : 0),
+    pendingCards: roundCents(pendingCards),
     weekSpent: roundCents(weekSpent),
     weeksLeft: weeksLeftInMonth(now),
     spentToDate: roundCents(spentToDate),

@@ -53,6 +53,13 @@ void main() {
     expect(b.pendingCards, 300);
   });
 
+  test('an unpaid bill that is only a refund owes nothing', () {
+    final refund = Transaction(
+        id: 'r', description: 'estorno', amount: 160, type: TransactionType.income, date: DateTime(2026, 10, 25), cardId: 'c1');
+    final b = run([refund, buy('e', 200, DateTime(2026, 11, 20))]);
+    expect(b.pendingCards, 200);
+  });
+
   test('without cards nothing changes (purchase counts on its date)', () {
     final b = computeBudget(
       now: now,
