@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:math' as math;
 import '../logic/outlook.dart';
 import '../logic/ai_context.dart';
 import 'package:flutter/material.dart';
@@ -685,6 +687,9 @@ class _AiAnalysisSheetState extends State<_AiAnalysisSheet> {
   late final String _context;
   bool _loading = true;
 
+  /// Index of the reply being "typed" on screen (only the newest one animates).
+  int _typingIndex = -1;
+
   static const _suggestions = [
     'Se eu gastar R\$ 100 hoje, como fica a semana?',
     'Dá para pagar todas as fixas este mês?',
@@ -721,6 +726,7 @@ class _AiAnalysisSheetState extends State<_AiAnalysisSheet> {
     if (!mounted) return;
     setState(() {
       _turns.add((fromUser: false, text: reply.trim()));
+      _typingIndex = _turns.length - 1;
       _loading = false;
     });
     _toBottom();
@@ -770,7 +776,7 @@ class _AiAnalysisSheetState extends State<_AiAnalysisSheet> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Conversa com a IA', style: AppText.title(size: 17)),
+                        Text('Synk · IA do casal', style: AppText.title(size: 17)),
                         const Text('Pergunte sobre o mês, no ritmo de vocês', style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
                       ],
                     ),
@@ -792,17 +798,15 @@ class _AiAnalysisSheetState extends State<_AiAnalysisSheet> {
                 shrinkWrap: true,
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
                 children: [
-                  for (final t in _turns) _ChatBubble(text: t.text, fromUser: t.fromUser),
-                  if (_loading)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Row(children: [
-                        const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: AppColors.primary, strokeWidth: 2)),
-                        const SizedBox(width: 10),
-                        Text(_turns.isEmpty ? 'Lendo o mês de vocês...' : 'Pensando...',
-                            style: const TextStyle(color: AppColors.textSecondary, fontSize: 13)),
-                      ]),
+                  for (var i = 0; i < _turns.length; i++)
+                    _ChatBubble(
+                      key: ValueKey('turn-$i-${_turns[i].text.hashCode}'),
+                      text: _turns[i].text,
+                      fromUser: _turns[i].fromUser,
+                      typing: i == _typingIndex,
+                      onGrow: _toBottom,
                     ),
+                  if (_loading) _TypingDots(label: _turns.isEmpty ? 'Synk está lendo o mês de vocês' : 'Synk está pensando'),
                   if (!_loading && !asked && _turns.isNotEmpty) ...[
                     const SizedBox(height: 4),
                     Text('Pergunte algo, por exemplo:', style: AppText.body(size: 12, color: AppColors.textMuted)),
@@ -856,13 +860,52 @@ class _AiAnalysisSheetState extends State<_AiAnalysisSheet> {
   }
 }
 
-class _ChatBubble extends StatelessWidget {
+/// One message. The newest reply is revealed a few words at a time, like it is being typed.
+class _ChatBubble extends StatefulWidget {
   final String text;
   final bool fromUser;
-  const _ChatBubble({required this.text, required this.fromUser});
+  final bool typing;
+  final VoidCallback? onGrow;
+  const _ChatBubble({super.key, required this.text, required this.fromUser, this.typing = false, this.onGrow});
+
+  @override
+  State<_ChatBubble> createState() => _ChatBubbleState();
+}
+
+class _ChatBubbleState extends State<_ChatBubble> {
+  Timer? _timer;
+  late int _shown;
+
+  @override
+  void initState() {
+    super.initState();
+    _shown = widget.typing ? 0 : widget.text.length;
+    if (widget.typing) {
+      // ~2.5 s for a long answer, faster for short ones.
+      final step = (widget.text.length / 120).ceil().clamp(2, 12);
+      _timer = Timer.periodic(const Duration(milliseconds: 20), (t) {
+        if (!mounted) return t.cancel();
+        setState(() => _shown = (_shown + step).clamp(0, widget.text.length));
+        if (_shown % (step * 25) < step) widget.onGrow?.call();
+        if (_shown >= widget.text.length) {
+          t.cancel();
+          widget.onGrow?.call();
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final fromUser = widget.fromUser;
+    final done = _shown >= widget.text.length;
+    final style = TextStyle(color: AppColors.textPrimary, fontSize: fromUser ? 13.5 : 14, height: 1.55);
     return Align(
       alignment: fromUser ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
@@ -871,12 +914,77 @@ class _ChatBubble extends StatelessWidget {
         constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * (fromUser ? 0.78 : 0.92)),
         decoration: BoxDecoration(
           color: fromUser ? AppColors.primary.withOpacity(0.18) : AppColors.surfaceLight,
+          borderRadius: BorderRadius.only(
+            topLeft: const Radius.circular(14),
+            topRight: const Radius.circular(14),
+            bottomLeft: Radius.circular(fromUser ? 14 : 4),
+            bottomRight: Radius.circular(fromUser ? 4 : 14),
+          ),
+          border: fromUser ? null : Border.all(color: AppColors.primary.withOpacity(0.12)),
+        ),
+        child: done
+            ? SelectableText(widget.text, style: style)
+            : Text.rich(TextSpan(children: [
+                TextSpan(text: widget.text.substring(0, _shown)),
+                const TextSpan(text: ' ▍', style: TextStyle(color: AppColors.primaryLight)),
+              ]), style: style),
+      ),
+    );
+  }
+}
+
+/// "Synk está pensando" with three pulsing dots.
+class _TypingDots extends StatefulWidget {
+  final String label;
+  const _TypingDots({required this.label});
+
+  @override
+  State<_TypingDots> createState() => _TypingDotsState();
+}
+
+class _TypingDotsState extends State<_TypingDots> with SingleTickerProviderStateMixin {
+  late final AnimationController _c =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..repeat();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceLight,
           borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.primary.withOpacity(0.12)),
         ),
-        child: SelectableText(
-          text,
-          style: TextStyle(color: AppColors.textPrimary, fontSize: fromUser ? 13.5 : 14, height: 1.55),
-        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          AnimatedBuilder(
+            animation: _c,
+            builder: (_, __) => Row(children: [
+              for (var i = 0; i < 3; i++)
+                Container(
+                  width: 7,
+                  height: 7,
+                  margin: const EdgeInsets.only(right: 4),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: AppColors.primaryLight.withOpacity(
+                      0.3 + 0.7 * (0.5 + 0.5 * math.sin((_c.value * 2 * math.pi) - i * 0.9)).clamp(0.0, 1.0),
+                    ),
+                  ),
+                ),
+            ]),
+          ),
+          const SizedBox(width: 8),
+          Text(widget.label, style: const TextStyle(color: AppColors.textSecondary, fontSize: 12.5)),
+        ]),
       ),
     );
   }

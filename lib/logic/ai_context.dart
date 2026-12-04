@@ -113,7 +113,7 @@ ${dailyMin > 0 ? '''- Mínimo do casal por dia de trabalho (seg–sáb): ${_m(da
 ${cats.isEmpty ? '  (nenhum gasto lançado)' : cats.take(8).map((e) => '  - ${e.key}: ${_m(e.value)}').join('\n')}
 - Contas fixas da casa:
 ${_fixedLines(fixed.personalExpenses, paid, now, dailyMin: dailyMin)}
-- Cartões de crédito a pagar (faturas fechadas não pagas + abertas): ${_m(cardTotal)}
+- Cartões de crédito a pagar (faturas fechadas não pagas + abertas, sem data de vencimento aqui): ${_m(cardTotal)}
 - A receber pendente: ${receivables.isEmpty ? 'nada' : '${_m(receivables.fold(0.0, (s, r) => s + r.amountToReceive))} (${receivables.length} item${receivables.length > 1 ? 's' : ''})'}
 
 === FIORINO (fretes) ===
